@@ -1,8 +1,12 @@
 let apiBase = 'https://tangji.aiteam.pw';
 
 const TOKEN_KEY = 'tangji_app_token';
+const AUTO_LOGIN_KEY = 'tangji_auto_login';
 let tokenLoaded = false;
 let tokenCache = '';
+let autoLoginLoaded = false;
+let autoLoginCache = false;
+let silentReloginPromise = null;
 
 function setApiBase(base) {
   apiBase = String(base || '').replace(/\/$/, '');
@@ -10,28 +14,73 @@ function setApiBase(base) {
 
 function getToken() {
   if (!tokenLoaded) {
-    tokenCache = wx.getStorageSync(TOKEN_KEY) || '';
+    tokenCache = (typeof wx.getStorageSync === 'function' ? wx.getStorageSync(TOKEN_KEY) : '') || '';
     tokenLoaded = true;
   }
   return tokenCache;
 }
 
-function setToken(token) {
-  const nextToken = token || '';
-  const previousToken = getToken();
-  if (nextToken) wx.setStorageSync(TOKEN_KEY, nextToken);
-  else wx.removeStorageSync(TOKEN_KEY);
-  tokenCache = nextToken;
-  tokenLoaded = true;
-  if (nextToken !== previousToken) {
-    require('./data-cache').resetSessionData();
-    require('./record-draft').clearRecordDrafts();
-    if (previousToken) wx.removeStorageSync('tangji_pending_record');
+function isAutoLoginEnabled() {
+  if (!autoLoginLoaded) {
+    const stored = typeof wx.getStorageSync === 'function' ? wx.getStorageSync(AUTO_LOGIN_KEY) : '';
+    if (stored === '1') autoLoginCache = true;
+    else if (stored === '0') autoLoginCache = false;
+    else autoLoginCache = Boolean(getToken());
+    autoLoginLoaded = true;
+  }
+  return autoLoginCache;
+}
+
+function setAutoLogin(enabled) {
+  const next = Boolean(enabled);
+  autoLoginCache = next;
+  autoLoginLoaded = true;
+  if (typeof wx.setStorageSync === 'function') {
+    wx.setStorageSync(AUTO_LOGIN_KEY, next ? '1' : '0');
   }
 }
 
-function request(path, options = {}) {
-  const token = getToken();
+function hasSavedConsent() {
+  try {
+    const privacy = require('./privacy');
+    return typeof privacy.hasConsent === 'function' && Boolean(privacy.hasConsent());
+  } catch (error) {
+    return false;
+  }
+}
+
+function canSilentRelogin() {
+  return Boolean(
+    typeof wx.login === 'function'
+      && isAutoLoginEnabled()
+      && hasSavedConsent()
+  );
+}
+
+function setToken(token, options = {}) {
+  const nextToken = token || '';
+  const previousToken = getToken();
+  if (nextToken) {
+    if (typeof wx.setStorageSync === 'function') wx.setStorageSync(TOKEN_KEY, nextToken);
+  } else if (typeof wx.removeStorageSync === 'function') {
+    wx.removeStorageSync(TOKEN_KEY);
+  }
+  tokenCache = nextToken;
+  tokenLoaded = true;
+  if (nextToken !== previousToken && !options.preserveLocal) {
+    const cache = require('./data-cache');
+    const draft = require('./record-draft');
+    if (typeof cache.resetSessionData === 'function') cache.resetSessionData();
+    if (typeof draft.clearRecordDrafts === 'function') draft.clearRecordDrafts();
+    if (previousToken && typeof wx.removeStorageSync === 'function') wx.removeStorageSync('tangji_pending_record');
+  }
+}
+
+function isAuthPath(path) {
+  return String(path || '').startsWith('/api/app/auth/');
+}
+
+function rawRequest(path, options = {}, token = getToken()) {
   const method = String(options.method || 'GET').toUpperCase();
   const hasData = Object.prototype.hasOwnProperty.call(options, 'data')
     && options.data !== undefined;
@@ -66,7 +115,7 @@ function request(path, options = {}) {
         reject(error);
       },
       fail(err) {
-        const error = new Error(err.errMsg || '网络异常');
+        const error = new Error((err && err.errMsg) || '网络异常');
         error.code = 'NETWORK_ERROR';
         reject(error);
       }
@@ -74,8 +123,77 @@ function request(path, options = {}) {
   });
 }
 
-function download(path) {
-  const token = getToken();
+function loginWithWechat(options = {}) {
+  return new Promise((resolve, reject) => {
+    wx.login({
+      success: async (loginRes) => {
+        try {
+          if (!loginRes.code) {
+            throw new Error(loginRes.errMsg || 'wx.login 未返回 code');
+          }
+          const code = loginRes.code;
+          const data = await rawRequest('/api/app/auth/wechat', {
+            method: 'POST',
+            data: { code }
+          }, '');
+          setToken(data.token, { preserveLocal: Boolean(options.preserveLocal) });
+          setAutoLogin(true);
+          resolve(data);
+        } catch (error) {
+          if (error && (error.code === 'ACCOUNT_DEACTIVATED' || error.statusCode === 403)) {
+            setAutoLogin(false);
+          }
+          reject(error);
+        }
+      },
+      fail() {
+        reject(new Error('微信登录失败'));
+      }
+    });
+  });
+}
+
+function silentRelogin(expiredToken = '') {
+  if (!canSilentRelogin()) return Promise.resolve(null);
+  const current = getToken();
+  if (expiredToken && current && current !== expiredToken) {
+    return Promise.resolve({ token: current });
+  }
+  if (silentReloginPromise) return silentReloginPromise;
+  silentReloginPromise = loginWithWechat({ preserveLocal: true })
+    .catch((error) => {
+      if (error && (error.code === 'ACCOUNT_DEACTIVATED' || error.statusCode === 403)) {
+        setAutoLogin(false);
+      }
+      return null;
+    })
+    .finally(() => {
+      silentReloginPromise = null;
+    });
+  return silentReloginPromise;
+}
+
+async function request(path, options = {}) {
+  const initialToken = getToken();
+  try {
+    return await rawRequest(path, options, initialToken);
+  } catch (error) {
+    const canRetry = Boolean(
+      error
+        && error.statusCode === 401
+        && initialToken
+        && !options._retried
+        && !isAuthPath(path)
+        && canSilentRelogin()
+    );
+    if (!canRetry) throw error;
+    const renewed = await silentRelogin(initialToken);
+    if (!renewed || !renewed.token) throw error;
+    return rawRequest(path, Object.assign({}, options, { _retried: true }), renewed.token);
+  }
+}
+
+function rawDownload(path, token = getToken()) {
   const header = {};
   if (token) header.Authorization = `Bearer ${token}`;
 
@@ -88,51 +206,45 @@ function download(path) {
           resolve(res);
           return;
         }
-        reject(new Error(`导出失败 ${res.statusCode || ''}`.trim()));
+        const error = new Error(`导出失败 ${res.statusCode || ''}`.trim());
+        error.statusCode = res.statusCode;
+        reject(error);
       },
       fail(err) {
-        reject(new Error(err.errMsg || '导出失败，请检查网络后重试'));
+        reject(new Error((err && err.errMsg) || '导出失败，请检查网络后重试'));
       }
     });
   });
 }
 
-function loginWithWechat() {
-  return new Promise((resolve, reject) => {
-    wx.login({
-      success: async (loginRes) => {
-        try {
-          if (!loginRes.code) {
-            throw new Error(loginRes.errMsg || 'wx.login 未返回 code');
-          }
-          const code = loginRes.code;
-          const data = await request('/api/app/auth/wechat', {
-            method: 'POST',
-            data: { code }
-          });
-          setToken(data.token);
-          resolve(data);
-        } catch (error) {
-          reject(error);
-        }
-      },
-      fail() {
-        reject(new Error('微信登录失败'));
-      }
-    });
-  });
+async function download(path) {
+  const initialToken = getToken();
+  try {
+    return await rawDownload(path, initialToken);
+  } catch (error) {
+    if (error && error.statusCode === 401 && initialToken && canSilentRelogin()) {
+      const renewed = await silentRelogin(initialToken);
+      if (renewed && renewed.token) return rawDownload(path, renewed.token);
+    }
+    throw error;
+  }
 }
 
 function clearLogin() {
+  setAutoLogin(false);
   setToken('');
 }
 
 module.exports = {
+  canSilentRelogin,
   clearLogin,
   download,
   getToken,
+  isAutoLoginEnabled,
   loginWithWechat,
   request,
   setApiBase,
-  setToken
+  setAutoLogin,
+  setToken,
+  silentRelogin
 };

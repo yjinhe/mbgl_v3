@@ -1,4 +1,4 @@
-const { getToken, loginWithWechat, request, clearLogin } = require('./api');
+const { canSilentRelogin, getToken, loginWithWechat, request, clearLogin, silentRelogin } = require('./api');
 const { getMeCached } = require('./data-cache');
 const { ensurePlatformPrivacyAuthorization, hasConsent, saveConsent } = require('./privacy');
 const { fmtMD, fmtTime, dayLabel } = require('./format');
@@ -70,6 +70,10 @@ function promptConsentUpdate() {
 async function ensureLogin(page) {
   const token = getToken();
   if (token && hasConsent()) return true;
+  if (!token && hasConsent() && canSilentRelogin()) {
+    const renewed = await silentRelogin('');
+    if (renewed && renewed.token) return true;
+  }
   if (token) promptConsentUpdate();
   if (page.data.authed || page.data.loading) {
     page.setData({ authed: false, loading: false });
@@ -200,6 +204,7 @@ module.exports = {
   friendlyErrorMessage,
   getPendingRecord,
   handleRequestError,
+  hasConsent,
   loadAppData,
   loadMe,
   logoutToLogin,

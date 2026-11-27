@@ -19,10 +19,10 @@ describe('wechat miniprogram structure', () => {
 
     expect(appJson.pages).toEqual([
       'pages/home/index',
-      'pages/history/index',
       'pages/record/index',
       'pages/stats/index',
       'pages/mine/index',
+      'pages/history/index',
       'pages/recycle/index',
       'pages/weekly-report/index',
       'pages/reminders/index',
@@ -35,7 +35,6 @@ describe('wechat miniprogram structure', () => {
     expect(appJson.tabBar?.custom).toBe(true);
     expect(appJson.tabBar?.list?.map((item) => item.pagePath)).toEqual([
       'pages/home/index',
-      'pages/history/index',
       'pages/record/index',
       'pages/stats/index',
       'pages/mine/index'
@@ -135,7 +134,7 @@ describe('wechat miniprogram structure', () => {
     }
   });
 
-  test('uses the elder-friendly homepage overview and floating navigation', () => {
+  test('uses the serene ledger homepage hero switcher, daily rhythm list, and streamlined 4-tab navigation', () => {
     const homeJs = fs.readFileSync(path.join(root, 'pages/home/index.js'), 'utf8');
     const homeWxml = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8');
     const homeWxss = fs.readFileSync(path.join(root, 'pages/home/index.wxss'), 'utf8');
@@ -144,22 +143,20 @@ describe('wechat miniprogram structure', () => {
     expect(homeJs).toContain('overviewStatusLabel');
     expect(homeJs).toContain("status.key === 'ok' ? '达标'");
     expect(homeJs).toContain('cards.every((card) => card.empty)');
-    expect(homeJs).toContain('cards.filter((card) => card.isBp || card.isUric)');
-    expect(homeWxml).toContain('最近记录总览');
-    expect(homeWxml).toContain('overview-grid');
-    expect(homeWxml).toContain('overview-empty');
+    expect(homeJs).toContain('selectHeroMetric');
+    expect(homeJs).toContain('quickTakeMedication');
+    expect(homeWxml).toContain('jade-hero');
+    expect(homeWxml).toContain('hero-tabs');
+    expect(homeWxml).toContain('今日健康节律');
+    expect(homeWxml).toContain('rhythm-card');
     expect(homeWxml).toContain('streakMessage');
-    expect(homeWxml).toContain('support-grid');
     expect(homeWxml).not.toMatch(/[⌂☰↗◯]/);
-    expect(homeWxss).toContain('.overview-grid');
+    expect(homeWxss).toContain('.hero-tabs');
+    expect(homeWxss).toContain('.rhythm-card');
     expect(homeWxss).toContain('flex: 1 1 0');
-    expect(homeWxss).toContain('min-height: 196rpx');
     expect(tabBarWxss).toContain('width: 108rpx');
     expect(tabBarWxss).toMatch(/\.tabbar\s*\{[^}]*bottom:\s*0;/);
     expect(tabBarWxss).toContain('env(safe-area-inset-bottom)');
-    for (const token of ['var(--m-glucose-soft)', 'var(--m-bp-soft)', 'var(--m-lipid-soft)', 'var(--m-uric-soft)']) {
-      expect(homeWxss).toContain(token);
-    }
   });
 
   test('uses one native custom tab bar instead of rebuilding navigation on every page', () => {
@@ -181,10 +178,9 @@ describe('wechat miniprogram structure', () => {
     expect(tabBarWxss).toMatch(/\.tabbar\s*\{[^}]*--brand:\s*#0E7E6B;/);
     expect(tabBarWxss).toContain('left: 0');
     expect(tabBarWxss).toContain('right: 0');
-    expect(tabBarWxss).toContain('border-radius: 28rpx 28rpx 0 0');
+    expect(tabBarWxss).toContain('border-radius: 36rpx 36rpx 0 0');
     expect(tabBarWxss).toContain('height: auto');
-    expect(tabBarWxss).toContain('max(4rpx, calc(env(safe-area-inset-bottom) - 16rpx))');
-    expect(tabBarWxss).toContain('top: -40rpx');
+    expect(tabBarWxss).toContain('top: -36rpx');
     expect(tabBarJs).toContain("route === 'pages/record/index'");
     expect(tabBarUtil).toContain("route === 'pages/record/index'");
     for (const page of ['home', 'history', 'stats', 'mine', 'record']) {
@@ -255,7 +251,8 @@ describe('wechat miniprogram structure', () => {
     expect(demoJs).toContain('demoRecords');
     expect(demoJs).toContain('demoStats');
     expect(recordJs).not.toContain('wx.reLaunch');
-    expect(recordJs).toContain('promptLoginForAction({ metric, data, clientRequestId:');
+    expect(recordJs).toContain('promptLoginForAction({ metric, data, clientRequestId');
+    expect(recordWxml).toContain('微信一键登录并立即保存');
     expect(pageJs).toContain("cancelText: '继续体验'");
     expect(pageJs).toContain("confirmText: '去登录并保存'");
     expect(pageJs).toContain('tangji_pending_record');
@@ -294,14 +291,16 @@ describe('wechat miniprogram structure', () => {
     expect(recycleJs).toContain('/permanent');
   });
 
-  test('keeps record actions visible and provides elder-friendly input guidance', () => {
+  test('keeps record actions visible and provides zero-scroll elder-friendly input guidance', () => {
     const recordJs = fs.readFileSync(path.join(root, 'pages/record/index.js'), 'utf8');
     const recordWxml = fs.readFileSync(path.join(root, 'pages/record/index.wxml'), 'utf8');
     const recordWxss = fs.readFileSync(path.join(root, 'pages/record/index.wxss'), 'utf8');
     const homeJs = fs.readFileSync(path.join(root, 'pages/home/index.js'), 'utf8');
     const homeWxml = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8');
 
-    expect(recordWxml).toContain('class="scroll-affordance"');
+    expect(recordWxml).toContain('class="context-bar"');
+    expect(recordWxml).toContain('bindtap="togglePeriodPicker"');
+    expect(recordWxml).toContain('bindtap="toggleExtraPanel"');
     expect(recordWxml).toContain('end="{{dateMax}}"');
     expect(recordWxml).toContain('{{periodHintText}}');
     expect(recordWxml).toContain('disabled="{{decimalKeyDisabled}}"');
@@ -474,16 +473,13 @@ describe('wechat miniprogram structure', () => {
     expect(mineJs).toContain("wx.navigateTo({ url: '/pages/reminders/index' })");
     expect(mineJs).toContain('planSummary(state.plans)');
 
-    // Home quota row below the streak banner, never in guest mode.
+    // Home quota row inside the daily rhythm list, never in guest mode.
     expect(homeWxml).toContain('明天的提醒还没准备好');
-    expect(homeWxml).toContain('/assets/home-icons/notice-alarm.png');
     expect(homeWxml).toContain('bindtap="prepareReminders"');
     expect(homeWxml).toContain('wx:if="{{authed && reminderQuotaEmpty}}"');
     expect(homeWxml.indexOf('streakMessage')).toBeLessThan(homeWxml.indexOf('prepareReminders'));
     expect(homeJs).toContain('quotaEmptyMetrics(state)');
-    expect(homeWxss).toMatch(/\.home-notice-copy\s*\{[^}]*font-size:\s*28rpx/);
-    expect(homeWxss).toMatch(/\.home-notice\s*\{[^}]*min-height:\s*104rpx/);
-    expect(homeWxss).toMatch(/\.home-top\s*\{[^}]*gap:\s*16rpx/);
+    expect(homeWxss).toMatch(/\.rhythm-row\s*\{[^}]*min-height:\s*124rpx/);
   });
 
   test('does not expose regulated service wording in uploadable source files', () => {
@@ -572,23 +568,20 @@ describe('wechat miniprogram structure', () => {
     expect(remindersWxml).toContain('wx:if="{{item.hasTime}}"');
     expect(remindersJsPage).toContain("MEDICATION_SUB_TEXT = '按常用药里的时间提醒'");
 
-    // Mine cell below 测量提醒; home row above the quota row; record quota list.
+    // Mine cell below 测量提醒; home rhythm medication row above the quota row; record quota list.
     expect(mineWxml).toContain('我的常用药');
     expect(mineWxml).toContain('bindtap="goMedications"');
     expect(mineWxml.indexOf('测量提醒')).toBeLessThan(mineWxml.indexOf('我的常用药'));
     expect(mineWxml.indexOf('我的常用药')).toBeLessThan(mineWxml.indexOf('给家人看近7天记录'));
     expect(mineJs).toContain('medicationSummary(state.medications)');
     expect(mineJs).toContain("wx.navigateTo({ url: '/pages/medications/index' })");
-    expect(homeWxml).toContain('次药没记</text>');
-    expect(homeWxml).toContain('/assets/home-icons/notice-pill.png');
+    expect(homeWxml).toContain('次药没记');
     expect(homeWxml).toContain('bindtap="goMedications"');
-    expect(homeWxml).toContain('wx:if="{{authed && medicationPending > 0}}"');
+    expect(homeWxml).toContain('catchtap="quickTakeMedication"');
     expect(homeWxml.indexOf('streakMessage')).toBeLessThan(homeWxml.indexOf('goMedications'));
     expect(homeWxml.indexOf('goMedications')).toBeLessThan(homeWxml.indexOf('prepareReminders'));
     expect(homeJs).toContain('pendingCount(state.today)');
-    // Loaded right after the quota sync in performRefresh, i.e. only when not in guest mode.
-    expect(homeJs).toContain('} else {\n      this.syncReminderQuota();\n      this.syncMedicationPending();');
-    expect(homeWxml).toMatch(/class="home-notice"[^\n]*bindtap="goMedications"/);
+    expect(homeJs).toContain('this.syncReminderQuota();\n      this.syncMedicationPending();');
     expect(recordJs).toContain('enabledTemplateMetrics(state)');
 
     // Weekly report line on the canvas and in the page.

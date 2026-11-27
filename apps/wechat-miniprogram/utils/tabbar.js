@@ -1,8 +1,7 @@
 const TAB_ITEMS = [
-  { key: 'home', text: '首页', pagePath: 'pages/home/index', url: '/pages/home/index', iconPath: '/assets/home-icons/nav-home.png' },
-  { key: 'history', text: '历史', pagePath: 'pages/history/index', url: '/pages/history/index', iconPath: '/assets/home-icons/nav-history.png' },
+  { key: 'home', text: '今日', pagePath: 'pages/home/index', url: '/pages/home/index', iconPath: '/assets/home-icons/nav-home.png' },
   { key: 'record', text: '记一笔', pagePath: 'pages/record/index', url: '/pages/record/index', iconPath: '/assets/home-icons/nav-record.png' },
-  { key: 'stats', text: '统计', pagePath: 'pages/stats/index', url: '/pages/stats/index', iconPath: '/assets/home-icons/nav-stats.png' },
+  { key: 'stats', text: '记录簿', pagePath: 'pages/stats/index', url: '/pages/stats/index', iconPath: '/assets/home-icons/nav-stats.png' },
   { key: 'mine', text: '我的', pagePath: 'pages/mine/index', url: '/pages/mine/index', iconPath: '/assets/home-icons/nav-mine.png' }
 ];
 

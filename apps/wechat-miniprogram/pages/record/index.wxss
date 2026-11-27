@@ -1,16 +1,20 @@
 .compact-demo {
   margin-top: 0;
-  margin-bottom: 16rpx;
-  padding: 18rpx 20rpx;
+  margin-bottom: 14rpx;
+  padding: 16rpx 20rpx;
 }
 
 .compact-demo .demo-title {
-  font-size: 28rpx;
+  font-size: 27rpx;
 }
 
 .compact-demo .demo-copy {
-  font-size: 27rpx;
-  line-height: 1.55;
+  font-size: 25rpx;
+  line-height: 1.5;
+}
+
+.sheet {
+  background: var(--paper);
 }
 
 .sheet-h {
@@ -22,8 +26,9 @@
 }
 
 .sheet-h .x {
-  width: 88rpx;
-  height: 88rpx;
+  width: 84rpx;
+  height: 84rpx;
+  background: var(--surface-warm);
   font-size: 34rpx;
 }
 
@@ -79,108 +84,143 @@
 
 .draft-notice {
   padding: 16rpx 20rpx;
-  margin-bottom: 16rpx;
-  border-radius: 18rpx;
-  color: var(--brand);
+  margin-bottom: 14rpx;
+  border-radius: 20rpx;
+  color: var(--brand-deep);
   background: var(--brand-soft);
   font-size: 25rpx;
   line-height: 1.5;
 }
 
-.more-periods {
-  min-height: 70rpx;
-  padding: 12rpx;
-  color: var(--brand);
-  background: transparent;
-  font-size: 27rpx;
-}
-
 .sheet .msg button {
-  min-height: 84rpx;
-  font-size: 30rpx;
+  min-height: 80rpx;
+  font-size: 29rpx;
 }
 
-.time-row {
+/* Merged Date + Time + Period Capsule Bar */
+.context-bar {
   width: 100%;
-  min-height: 84rpx;
-  margin: 12rpx 0 10rpx;
-  padding: 0 16rpx;
+  min-height: 88rpx;
+  margin: 16rpx 0 10rpx;
+  padding: 6rpx 12rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 999rpx;
   display: flex;
+  align-items: center;
+  background: var(--card);
+  box-shadow: 0 2rpx 8rpx rgba(23, 46, 40, .04);
 }
 
 .time-picker {
-  flex: 1.35;
+  flex: 1.25;
   min-width: 0;
 }
 
 .time-picker-short {
-  flex: 1;
+  flex: 0.9;
 }
 
 .time-cell {
-  min-height: 84rpx;
+  min-height: 76rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8rpx;
-}
-
-.time-label {
-  color: var(--ink-2);
-  font-size: 26rpx;
-  font-weight: 650;
 }
 
 .time-value {
   color: var(--ink);
-  font-size: 29rpx;
-  font-weight: 600;
-}
-
-.time-arrow {
-  color: var(--ink-3);
-  font-size: 30rpx;
+  font-size: 27rpx;
+  font-weight: 650;
 }
 
 .time-divider {
   width: 1rpx;
-  height: 40rpx;
-  align-self: center;
+  height: 34rpx;
+  flex: none;
   background: var(--line);
 }
 
+.context-bar button.period-pill-trigger {
+  width: auto;
+  flex: 1.15;
+  min-height: 76rpx;
+  padding: 0 14rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  color: var(--brand);
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.context-bar button.period-pill-trigger.open {
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+}
+
+.period-pill-text {
+  white-space: nowrap;
+}
+
+.period-pill-arrow {
+  font-size: 22rpx;
+}
+
+.period-drawer {
+  margin: 10rpx 0 12rpx;
+  padding: 18rpx 20rpx 14rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 28rpx;
+  background: var(--card);
+}
+
+.period-drawer-head {
+  margin-top: 0;
+}
+
+.more-periods {
+  min-height: 72rpx;
+  padding: 12rpx 8rpx 4rpx;
+  color: var(--brand);
+  background: transparent;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
 .live-status {
-  font-size: 30rpx;
+  font-size: 29rpx;
 }
 
 .f-label {
-  font-size: 29rpx;
+  font-size: 28rpx;
 }
 
 .f-label .hint {
-  font-size: 25rpx;
+  font-size: 24rpx;
 }
 
 .sheet .chip {
-  min-height: 84rpx;
-  font-size: 29rpx;
+  min-height: 82rpx;
+  font-size: 28rpx;
 }
 
 .pgrid .period-chip {
-  min-height: 96rpx;
+  min-height: 92rpx;
   flex-direction: column;
-  gap: 6rpx;
+  gap: 4rpx;
   line-height: 1.15;
 }
 
 .period-main {
-  font-size: 29rpx;
+  font-size: 28rpx;
   font-weight: 650;
 }
 
 .period-detail {
   color: var(--ink-3);
-  font-size: 24rpx;
+  font-size: 23rpx;
   font-weight: 500;
   line-height: 1.15;
 }
@@ -198,6 +238,7 @@
   min-height: 150rpx;
   padding-right: 6rpx;
   padding-left: 6rpx;
+  background: var(--card);
 }
 
 .bpf .fl {
@@ -212,6 +253,7 @@
   min-height: 112rpx;
   padding: 16rpx 20rpx;
   gap: 12rpx;
+  background: var(--card);
 }
 
 .lp-row .ln {
@@ -257,24 +299,34 @@
   left: 70rpx;
 }
 
-.note-in {
-  height: 88rpx;
-  font-size: 28rpx;
-}
-
-.scroll-affordance {
-  flex: none;
-  padding: 7rpx 20rpx;
-  background: #EBF0ED;
+button.extra-toggle {
+  width: 100%;
+  min-height: 76rpx;
+  margin-top: 8rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--ink-2);
   font-size: 26rpx;
   font-weight: 600;
-  line-height: 1.4;
-  text-align: center;
+}
+
+.extra-panel {
+  margin-top: 8rpx;
+  padding: 16rpx 20rpx 20rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 26rpx;
+  background: var(--card);
+}
+
+.note-in {
+  height: 88rpx;
+  font-size: 28rpx;
+  background: var(--paper);
 }
 
 .keypad {
-  padding: 12rpx;
+  padding: 14rpx 14rpx 10rpx;
   gap: 10rpx;
   border-radius: 36rpx 36rpx 0 0;
 }
@@ -285,20 +337,85 @@
   flex-basis: calc((100% - 20rpx) / 3);
 }
 
+.key-hover {
+  opacity: .72;
+  transform: scale(.96);
+}
+
 .key.fn {
   font-size: 30rpx;
 }
 
 .key.fn.disabled {
   color: #A5B0AC;
-  background: #E7ECE9;
+  background: #E7E4DC;
 }
 
 .record-actions {
-  padding: 12rpx 18rpx calc(16rpx + env(safe-area-inset-bottom));
+  padding: 12rpx 18rpx calc(18rpx + env(safe-area-inset-bottom));
 }
 
 .record-actions .record-save {
   width: 100%;
   max-width: none;
+}
+
+/* In-place 1-tap login & save sheet */
+.login-save-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  padding: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(23, 46, 40, .54);
+}
+
+.login-save-dialog {
+  width: 100%;
+  max-width: 650rpx;
+  padding: 36rpx 32rpx 28rpx;
+  border-radius: 36rpx;
+  background: var(--card);
+  box-shadow: 0 24rpx 64rpx rgba(23, 46, 40, .28);
+}
+
+.login-save-title {
+  color: var(--ink);
+  font-size: 36rpx;
+  font-weight: 800;
+}
+
+.login-save-summary {
+  margin-top: 16rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 20rpx;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.login-save-desc {
+  margin-top: 14rpx;
+  color: var(--ink-2);
+  font-size: 26rpx;
+  line-height: 1.55;
+}
+
+.login-save-btn {
+  margin-top: 26rpx;
+}
+
+.login-save-cancel {
+  width: 100%;
+  min-height: 88rpx;
+  margin-top: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-3);
+  font-size: 27rpx;
+  font-weight: 600;
 }

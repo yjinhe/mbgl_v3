@@ -88,7 +88,16 @@ function buildStatsView(data, options = {}) {
     chartMax: valueText(scaleMax, metric, unit), rangeText: `${from.replace(/-/g, '/')} — ${today.replace(/-/g, '/')}`, totalCount: points.length,
     detailRows: points.slice().reverse().map((point, index) => {
       const date = dateParts(point.measuredAt || point.date);
-      return { id: point.id || `${date.date}:${date.time}:${index}`, dateText: date.date.replace(/-/g, '/'), timeText: date.time, periodText: periodNames[point.period] || (metric === 'lipid' ? '化验' : ''), lines: recordValues(metric, point, unit), unitText: metric === 'lipid' ? '单位：mmol/L' : '' };
+      return {
+        id: point.id || `${date.date}:${date.time}:${index}`,
+        recordId: point.id || '',
+        raw: point,
+        dateText: date.date.replace(/-/g, '/'),
+        timeText: date.time,
+        periodText: periodNames[point.period] || (metric === 'lipid' ? '化验' : ''),
+        lines: recordValues(metric, point, unit),
+        unitText: metric === 'lipid' ? '单位：mmol/L' : ''
+      };
     })
   };
 }

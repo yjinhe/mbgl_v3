@@ -106,7 +106,7 @@ Page({
     const record = this.data.records.find((item) => item.id === event.currentTarget.dataset.id);
     if (!record) return;
     setRecordEdit(this.data.metric, record, getToken());
-    setRecordReturnPath('/pages/history/index');
+    setRecordReturnPath('/pages/stats/index');
     wx.switchTab({
       url: '/pages/record/index',
       fail: () => {

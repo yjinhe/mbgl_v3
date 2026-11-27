@@ -23,77 +23,100 @@ button {
   font: inherit;
 }
 
+button:not([size='mini']) {
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
 button::after {
   border: 0;
 }
 
 .tabbar {
-  --ink-3: #7A8A85;
-  --card: #FFFFFF;
-  --line: #E4EAE7;
+  --ink: #172E28;
+  --ink-3: #83918B;
+  --card: #FFFEFB;
+  --line: #E6E2D8;
   --brand: #0E7E6B;
-  --brand-soft: #E2F1EC;
+  --brand-deep: #143D33;
+  --brand-soft: #E5F3EE;
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 30;
   height: auto;
-  padding: 6rpx 12rpx env(safe-area-inset-bottom);
-  padding-bottom: max(4rpx, calc(env(safe-area-inset-bottom) - 16rpx));
+  padding: 12rpx 24rpx env(safe-area-inset-bottom);
+  padding-bottom: max(12rpx, calc(env(safe-area-inset-bottom) - 10rpx));
   display: flex;
   align-items: stretch;
-  gap: 16rpx;
-  border: 1rpx solid var(--line);
-  border-radius: 28rpx 28rpx 0 0;
+  gap: 8rpx;
+  border-top: 1rpx solid var(--line);
+  border-radius: 36rpx 36rpx 0 0;
   background: var(--card);
-  box-shadow: 0 8rpx 30rpx rgba(22, 48, 43, .10);
+  box-shadow: 0 -10rpx 36rpx rgba(23, 46, 40, .07);
 }
 
-.tab {
+.tabbar button.tab {
+  position: relative;
   flex: 1;
+  width: 0;
   min-width: 0;
-  height: 104rpx;
-  min-height: 104rpx;
+  height: 112rpx;
+  min-height: 112rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6rpx;
-  border-radius: 20rpx;
+  gap: 8rpx;
+  border-radius: 22rpx;
   color: var(--ink-3);
   font-size: 24rpx;
+  font-weight: 550;
   line-height: 1.1;
 }
 
 .ti {
-  width: 48rpx;
-  height: 48rpx;
-  opacity: .72;
+  width: 44rpx;
+  height: 44rpx;
+  opacity: .56;
 }
 
-.tab.on {
-  background: var(--brand-soft);
-  color: var(--brand);
-  font-weight: 650;
+.tabbar button.tab.on {
+  color: var(--brand-deep);
+  font-weight: 750;
 }
 
-.tab.on .ti {
+.tabbar button.tab.on .ti {
   opacity: 1;
-  transform: scale(1.05);
+  transform: scale(1.06);
 }
 
-.fab-slot {
+.tab-indicator {
+  position: absolute;
+  bottom: 4rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 30rpx;
+  height: 6rpx;
+  border-radius: 999rpx;
+  background: var(--brand);
+}
+
+.tabbar button.fab-slot {
   position: relative;
   flex: 1;
+  width: 0;
   min-width: 0;
-  height: 104rpx;
+  height: 112rpx;
 }
 
 .fab {
   position: absolute;
   left: 50%;
-  top: -40rpx;
+  top: -36rpx;
   transform: translateX(-50%);
   width: 108rpx;
   height: 108rpx;
@@ -102,26 +125,27 @@ button::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--brand);
-  box-shadow: 0 16rpx 40rpx rgba(14, 126, 107, .42), inset 0 2rpx 0 rgba(255, 255, 255, .28);
+  background: linear-gradient(148deg, #16977A, #0B6150);
+  box-shadow: 0 14rpx 32rpx rgba(11, 97, 80, .36), inset 0 2rpx 0 rgba(255, 255, 255, .32);
 }
 
 .fab image {
-  width: 48rpx;
-  height: 48rpx;
+  width: 44rpx;
+  height: 44rpx;
 }
 
 .fab-label {
   position: absolute;
   left: 50%;
-  bottom: 0;
+  bottom: 4rpx;
   transform: translateX(-50%);
   color: var(--brand);
   font-size: 24rpx;
-  font-weight: 650;
+  font-weight: 700;
   white-space: nowrap;
 }
 
 .tab-pressed {
-  opacity: .68;
+  opacity: .75;
+  transform: scale(.96);
 }

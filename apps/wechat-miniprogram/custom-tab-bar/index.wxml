@@ -25,6 +25,7 @@
     >
       <image class="ti" src="{{item.iconPath}}" mode="aspectFit" />
       <text>{{item.text}}</text>
+      <view wx:if="{{selected === index}}" class="tab-indicator"></view>
     </button>
   </block>
 </view>

@@ -6,7 +6,7 @@ const {
   markPageFresh,
   markRecordsChanged
 } = require('../../utils/data-cache');
-const { friendlyErrorMessage, handleRequestError, loadMe, promptLoginForAction } = require('../../utils/page');
+const { doLogin, friendlyErrorMessage, handleRequestError, hasConsent, loadMe, promptLoginForAction } = require('../../utils/page');
 const { demoMe } = require('../../utils/demo');
 const { newRecordRequestId, readRecordDrafts, writeRecordDrafts } = require('../../utils/record-draft');
 const { toDateInput, toTimeInput } = require('../../utils/format');
@@ -77,6 +77,13 @@ Page({
     saving: false,
     editingId: '',
     showMorePeriods: false,
+    periodPickerOpen: false,
+    periodDisplayName: periodNames[inferGlucosePeriod()] || '空腹',
+    extraPanelOpen: false,
+    extraSummaryText: '',
+    loginSaveSheet: null,
+    loginConsentChecked: false,
+    loginSaving: false,
     draftNotice: '',
     me: null,
     metrics: metrics.map((item) => Object.assign({}, item, { active: item.key === 'glucose', className: item.key === 'glucose' ? 'on' : '' })),
@@ -199,7 +206,7 @@ Page({
     const lease = captureDataLease(getToken(), RECORD_CACHE_DOMAINS);
     const me = await loadMe(this, { apply: false });
     if (me === false || !isDataLeaseCurrent(lease, getToken())) {
-      if (edit) wx.switchTab({ url: '/pages/history/index' });
+      if (edit) wx.switchTab({ url: '/pages/stats/index' });
       return;
     }
     const nextMe = me || demoMe;
@@ -656,6 +663,9 @@ Page({
 
   pressKey(event) {
     if (this.data.saving) return;
+    if (typeof wx !== 'undefined' && typeof wx.vibrateShort === 'function') {
+      try { wx.vibrateShort({ type: 'light' }); } catch (error) { /* ignore */ }
+    }
     const key = event.currentTarget.dataset.key;
     const metric = this.data.metric;
     if (metric === 'bp') {
@@ -746,8 +756,61 @@ Page({
     });
   },
 
+  togglePeriodPicker() {
+    if (this.data.saving) return;
+    this.setData({ periodPickerOpen: !this.data.periodPickerOpen });
+  },
+
+  toggleExtraPanel() {
+    if (this.data.saving) return;
+    this.setData({ extraPanelOpen: !this.data.extraPanelOpen });
+  },
+
+  toggleLoginConsent() {
+    this.setData({ loginConsentChecked: !this.data.loginConsentChecked });
+  },
+
+  goTerms() {
+    wx.navigateTo({ url: '/pages/legal/terms/index' });
+  },
+
+  goPrivacy() {
+    wx.navigateTo({ url: '/pages/legal/privacy/index' });
+  },
+
+  cancelLoginSave() {
+    if (this.data.loginSaving) return;
+    this.setData({ loginSaveSheet: null });
+  },
+
+  async confirmLoginAndSave() {
+    const sheet = this.data.loginSaveSheet;
+    if (!sheet || this.data.loginSaving) return;
+    if (!this.data.loginConsentChecked) {
+      wx.showToast({ title: '请先阅读并同意用户协议和隐私政策', icon: 'none' });
+      return;
+    }
+    if (typeof doLogin !== 'function') {
+      this.setData({ loginSaveSheet: null });
+      promptLoginForAction({ metric: sheet.metric, data: sheet.data, clientRequestId: sheet.clientRequestId });
+      return;
+    }
+    this.setData({ loginSaving: true });
+    try {
+      const loggedIn = await doLogin(this, null, { acceptConsent: true });
+      if (!loggedIn) return;
+      const me = await loadMe(this, { apply: false });
+      const nextMe = me || this.data.me;
+      this.setData({ authed: true, me: nextMe, loginSaveSheet: null });
+      await this.submitRecordPayload(sheet.metric, sheet.data, sheet.clientRequestId, Promise.resolve({ accepted: [] }));
+    } finally {
+      this.setData({ loginSaving: false });
+    }
+  },
+
   setPeriod(event) {
     if (this.data.saving) return;
+    this.setData({ periodPickerOpen: false });
     this.applyPeriod(event.currentTarget.dataset.period);
   },
 
@@ -854,9 +917,16 @@ Page({
         }
       }
     }
+    const periodMeta = PRECISE_POST_MEAL_PERIODS[period];
+    const periodDisplayName = periodMeta ? periodMeta.name : (periodNames[period] || '空腹');
+    const summaryParts = [];
+    if (Array.isArray(this.data.tags) && this.data.tags.length) summaryParts.push(this.data.tags.join('、'));
+    if (this.data.note) summaryParts.push(this.data.note);
     this.setData({
       inputValid,
       inputError,
+      periodDisplayName,
+      extraSummaryText: summaryParts.join(' · '),
       live: {
         text,
         className: status ? statusClass(status) : 'mut',
@@ -866,13 +936,47 @@ Page({
     this.persistDraft();
   },
 
+  async submitRecordPayload(metric, data, clientRequestId, subscribing) {
+    const token = getToken();
+    const editingId = this.data.editingId;
+    const lease = captureDataLease(token, []);
+    const options = editingId
+      ? { method: 'PATCH', data }
+      : { method: 'POST', data, header: { 'Idempotency-Key': clientRequestId } };
+    const pendingRecord = editingId
+      ? null
+      : { metric, data, clientRequestId, ownerId: this.data.me && this.data.me.id };
+    this.persistDraft();
+    try {
+      const result = await request(`/api/app/records/${metric}${editingId ? '/' + encodeURIComponent(editingId) : ''}`, options);
+      if (!isDataLeaseCurrent(lease, getToken())) return;
+      markRecordsChanged();
+      const presentation = this.savedRecordPresentation(metric, data, result && result.record);
+      const savedTime = this.data.timeValue;
+      const savedPeriod = this.data.period;
+      if (editingId) this.finishEditing();
+      else {
+        this.setMetricValue(metric, { reset: true });
+        this.setData({ draftNotice: '', periodPickerOpen: false, extraPanelOpen: false });
+        this.persistDraft();
+      }
+      await this.settleReminderSubscription(subscribing);
+      if (!editingId) await this.offerReminder(metric, savedTime, savedPeriod);
+      if (token !== getToken()) return;
+      this.showSaveSuccess(presentation, result && result.safetyAlert, Boolean(editingId));
+    } catch (error) {
+      if (token !== getToken()) return;
+      if (handleRequestError(this, error, token, { pendingRecord })) return;
+      this.showToast(friendlyErrorMessage(error, '保存失败'));
+    }
+  },
+
   async save() {
     if (this.data.saving) return;
     // Spec §3.2: ask for tomorrow's reminder quota synchronously inside the
     // tap, before any await; WeChat refuses the dialog from async code.
     const subscribing = this.requestReminderQuota();
     const saveToken = getToken();
-    let pendingRecord = null;
     try {
       this.setData({ saving: true });
       const metric = this.data.metric;
@@ -912,42 +1016,28 @@ Page({
         if (!validation.ok) throw new Error(validation.message);
         data = Object.assign(data, { value: validation.value, fasting: this.data.fasting });
       }
+      const clientRequestId = this.requestIdFor(metric, data);
       if (!this.data.authed) {
-        promptLoginForAction({ metric, data, clientRequestId: this.requestIdFor(metric, data) });
+        if (typeof doLogin === 'function') {
+          const presentation = this.savedRecordPresentation(metric, data, null);
+          this.setData({
+            loginSaveSheet: {
+              metric,
+              data,
+              clientRequestId,
+              summary: presentation.summary,
+              timeText: presentation.timeText
+            },
+            loginConsentChecked: typeof hasConsent === 'function' ? hasConsent() : false
+          });
+        } else {
+          promptLoginForAction({ metric, data, clientRequestId });
+        }
         return;
       }
-      const lease = captureDataLease(getToken(), []);
-      const editingId = this.data.editingId;
-      const options = editingId
-        ? { method: 'PATCH', data }
-        : { method: 'POST', data, header: { 'Idempotency-Key': this.requestIdFor(metric, data) } };
-      // Logging out clears local drafts, so keep a new record as a pending
-      // record when the session turns out to be expired (see handleRequestError).
-      if (!editingId) {
-        pendingRecord = { metric, data, clientRequestId: this.requestIdFor(metric, data), ownerId: this.data.me && this.data.me.id };
-      }
-      this.persistDraft();
-      const result = await request(`/api/app/records/${metric}${editingId ? '/' + encodeURIComponent(editingId) : ''}`, options);
-      if (!isDataLeaseCurrent(lease, getToken())) return;
-      markRecordsChanged();
-      const presentation = this.savedRecordPresentation(metric, data, result && result.record);
-      const savedTime = this.data.timeValue;
-      const savedPeriod = this.data.period;
-      if (editingId) this.finishEditing();
-      else {
-        this.setMetricValue(metric, { reset: true });
-        this.setData({ draftNotice: '' });
-        this.persistDraft();
-      }
-      // Let the subscription dialog settle before the success modal, then
-      // report accepted quota. Neither can fail the save.
-      await this.settleReminderSubscription(subscribing);
-      if (!editingId) await this.offerReminder(metric, savedTime, savedPeriod);
-      if (saveToken !== getToken()) return;
-      this.showSaveSuccess(presentation, result && result.safetyAlert, Boolean(editingId));
+      await this.submitRecordPayload(metric, data, clientRequestId, subscribing);
     } catch (error) {
       if (saveToken !== getToken()) return;
-      if (handleRequestError(this, error, saveToken, { pendingRecord })) return;
       this.showToast(friendlyErrorMessage(error, '保存失败'));
     } finally {
       this.setData({ saving: false });

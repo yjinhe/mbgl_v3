@@ -1,10 +1,10 @@
 const { getToken, request } = require('../../utils/api');
-const { captureDataLease, isDataLeaseCurrent, isPageFresh, markPageFresh } = require('../../utils/data-cache');
+const { captureDataLease, isDataLeaseCurrent, isPageFresh, markPageFresh, markRecordsChanged } = require('../../utils/data-cache');
 const { ensureLogin, fetchMe, friendlyErrorMessage, handleRequestError } = require('../../utils/page');
 const { demoStats } = require('../../utils/demo');
 const { lipidItems, metrics } = require('../../utils/metrics');
 const { PERIOD_FILTERS, buildStatsView, seriesPoints } = require('../../utils/stats-view');
-const { consumeStatMetric, syncTabBar } = require('../../utils/tabbar');
+const { consumeStatMetric, setRecordEdit, setRecordReturnPath, syncTabBar } = require('../../utils/tabbar');
 
 const STATS_CACHE_DOMAINS = ['records', 'profile'];
 
@@ -115,12 +115,59 @@ Page({
     const view = this.decorate(data, unit);
     this._detailRows = view.detailRows;
     delete view.detailRows;
-    this.setData(Object.assign({}, view, { visibleRows: this._detailRows.slice(0, 20), visibleCount: Math.min(20, this._detailRows.length), hasMoreRows: this._detailRows.length > 20 }));
+    this.setData(Object.assign({}, view, {
+      visibleRows: this._detailRows.slice(0, 20),
+      visibleCount: Math.min(20, this._detailRows.length),
+      hasMoreRows: this._detailRows.length > 20
+    }));
   },
 
   showMoreRows() {
     const count = Math.min(this.data.visibleCount + 20, this._detailRows.length);
     this.setData({ visibleRows: this._detailRows.slice(0, count), visibleCount: count, hasMoreRows: count < this._detailRows.length });
+  },
+
+  editRow(event) {
+    if (!this.data.authed || this.data.loading) return;
+    const id = event.currentTarget.dataset.id;
+    const row = (this._detailRows || []).find((item) => item.recordId === id);
+    if (!row || !row.raw) return;
+    if (typeof setRecordEdit === 'function') setRecordEdit(this.data.metric, row.raw, getToken());
+    if (typeof setRecordReturnPath === 'function') setRecordReturnPath('/pages/stats/index');
+    wx.switchTab({
+      url: '/pages/record/index',
+      fail: () => {
+        if (typeof setRecordEdit === 'function') setRecordEdit('', null, '');
+        wx.showToast({ title: '暂时无法打开，请重试', icon: 'none' });
+      }
+    });
+  },
+
+  deleteRow(event) {
+    if (!this.data.authed || this.data.loading) return;
+    const id = event.currentTarget.dataset.id;
+    const metric = this.data.metric;
+    if (!id) return;
+    const lease = captureDataLease(getToken(), []);
+    wx.showModal({
+      title: '删除记录？',
+      content: '删除后 7 天内可在回收站找回。',
+      confirmText: '删除',
+      confirmColor: '#D6453D',
+      success: async (res) => {
+        if (!res.confirm) return;
+        if (!isDataLeaseCurrent(lease, getToken())) return;
+        try {
+          await request(`/api/app/records/${metric}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          if (!isDataLeaseCurrent(lease, getToken())) return;
+          if (typeof markRecordsChanged === 'function') markRecordsChanged();
+          wx.showToast({ title: '已删除，7 天内可在回收站找回', icon: 'none' });
+          this.load();
+        } catch (error) {
+          wx.showToast({ title: friendlyErrorMessage(error, '删除失败，请重试'), icon: 'none' });
+        }
+      }
+    });
   },
 
   decorate(data, unit = this.data.unit) { return buildStatsView(data, { metric: this.data.metric, range: this.data.range, period: this.data.period, lipidKey: this.data.lipidKey, unit }); },

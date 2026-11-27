@@ -1,10 +1,10 @@
 {
   "pages": [
     "pages/home/index",
-    "pages/history/index",
     "pages/record/index",
     "pages/stats/index",
     "pages/mine/index",
+    "pages/history/index",
     "pages/recycle/index",
     "pages/weekly-report/index",
     "pages/reminders/index",
@@ -14,29 +14,23 @@
   ],
   "window": {
     "navigationBarTitleText": "糖迹",
-    "navigationBarBackgroundColor": "#F2F5F3",
+    "navigationBarBackgroundColor": "#F6F4EE",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#F2F5F3",
+    "backgroundColor": "#F6F4EE",
     "navigationStyle": "custom"
   },
   "tabBar": {
     "custom": true,
-    "color": "#7A8A85",
-    "selectedColor": "#0E7E6B",
-    "backgroundColor": "#FFFFFF",
+    "color": "#788781",
+    "selectedColor": "#143D33",
+    "backgroundColor": "#FFFEFB",
     "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "首页",
+        "text": "今日",
         "iconPath": "assets/home-icons/nav-home.png",
         "selectedIconPath": "assets/home-icons/nav-home-active.png"
-      },
-      {
-        "pagePath": "pages/history/index",
-        "text": "历史",
-        "iconPath": "assets/home-icons/nav-history.png",
-        "selectedIconPath": "assets/home-icons/nav-history.png"
       },
       {
         "pagePath": "pages/record/index",
@@ -46,7 +40,7 @@
       },
       {
         "pagePath": "pages/stats/index",
-        "text": "统计",
+        "text": "记录簿",
         "iconPath": "assets/home-icons/nav-stats.png",
         "selectedIconPath": "assets/home-icons/nav-stats.png"
       },

@@ -19,7 +19,7 @@ const {
   reportSubscriptions,
   requestSubscribe
 } = require('../../utils/reminders');
-const { loadMedications, pendingCount } = require('../../utils/medications');
+const { checkin, loadMedications, pendingCount } = require('../../utils/medications');
 const {
   clearRecordReturnPath,
   setRecordMetric,
@@ -35,22 +35,44 @@ const {
   toDateInput,
   toTimeInput
 } = require('../../utils/format');
-const { metrics, glucoseStatus, displayGlucoseValue, neutralStatusLabel, statusClass, statusStyle, periodNames } = require('../../utils/metrics');
+const {
+  metrics,
+  glucoseStatus,
+  displayGlucoseValue,
+  neutralStatusLabel,
+  statusClass,
+  statusStyle,
+  periodNames
+} = require('../../utils/metrics');
 
-const HOME_ICON_ROOT = '/assets/home-icons';
 const HOME_CACHE_DOMAINS = ['records', 'profile'];
 
-function metricIcon(metricKey) {
-  if (metricKey !== 'bp' && metricKey !== 'uric') return '';
-  return `${HOME_ICON_ROOT}/metric-${metricKey}.png`;
+function vibrateLight() {
+  try {
+    if (typeof wx !== 'undefined' && typeof wx.vibrateShort === 'function') {
+      wx.vibrateShort({ type: 'light' });
+    }
+  } catch (error) {
+    // Ignore on simulators without haptics.
+  }
 }
 
-function overviewIcon(metricKey, statusKey) {
-  if (!statusKey) return `${HOME_ICON_ROOT}/status-empty.png`;
-  if (statusKey === 'ok') return `${HOME_ICON_ROOT}/status-check-${metricKey}.png`;
-  if (statusKey === 'hi') return `${HOME_ICON_ROOT}/status-alert-hi.png`;
-  if (statusKey === 'lo') return `${HOME_ICON_ROOT}/status-alert-lo.png`;
-  return `${HOME_ICON_ROOT}/status-alert-danger.png`;
+function firstPendingMedication(today) {
+  const slots = today && Array.isArray(today.slots) ? today.slots : [];
+  for (const slot of slots) {
+    const items = Array.isArray(slot.items) ? slot.items : [];
+    for (const item of items) {
+      if (!item.taken) {
+        return {
+          day: today.day,
+          slot: slot.time,
+          medicationId: item.medicationId,
+          name: item.name
+        };
+      }
+    }
+  }
+  return null;
 }
 
 Page({
@@ -59,11 +81,13 @@ Page({
     loading: true,
     greeting: greetingAt(),
     dateLine: localDateLine(),
+    todayCount: 0,
     me: null,
     overview: null,
-    glucoseCard: null,
+    heroMetric: 'glucose',
+    activeHero: null,
     overviewItems: [],
-    supportCards: [],
+    rhythmCards: [],
     allMetricsEmpty: true,
     streakMessage: '',
     consentChecked: false,
@@ -82,11 +106,9 @@ Page({
     reminderQuotaEmpty: false,
     reminderPreparing: false,
     medicationPending: 0,
-    tab: 'home',
-    homeOn: 'on',
-    historyOn: '',
-    statsOn: '',
-    mineOn: '',
+    hasMedications: false,
+    nextMedication: null,
+    takingMedication: false,
     navStyle: ''
   },
 
@@ -105,6 +127,11 @@ Page({
 
   async onShow() {
     syncTabBar(this);
+    const app = getApp();
+    const freshNavStyle = app && typeof app.refreshNavStyle === 'function' ? app.refreshNavStyle() : (app && app.globalData && app.globalData.navStyle);
+    if (freshNavStyle && freshNavStyle !== this.data.navStyle) {
+      this.setData({ navStyle: freshNavStyle });
+    }
     let data = this.data.authed ? { me: this.data.me, overview: this.data.overview } : null;
     if (!this.isDataFresh()) {
       const refreshed = await this.refresh();
@@ -112,10 +139,7 @@ Page({
       data = refreshed;
       this.markDataFresh();
     } else if (this.data.authed) {
-      // Saving a record may have topped up quota; the reminders cache is
-      // invalidated after that report, so this stays cheap otherwise.
       this.syncReminderQuota();
-      // Likewise a check-in on the medications page updates its cache.
       this.syncMedicationPending();
     }
     if (data && this.data.pendingRecordAfterLoad && !this.data.pendingRecordError) {
@@ -488,6 +512,24 @@ Page({
     wx.navigateTo({ url: '/pages/legal/privacy/index' });
   },
 
+  goWeeklyReport() {
+    wx.navigateTo({ url: '/pages/weekly-report/index' });
+  },
+
+  selectHeroMetric(event) {
+    const metric = event.currentTarget.dataset.metric;
+    if (!metric || metric === this.data.heroMetric) return;
+    const cards = this.data.overviewItems || [];
+    const activeHero = cards.find((card) => card.key === metric);
+    if (!activeHero) return;
+    vibrateLight();
+    this.setData({
+      heroMetric: metric,
+      activeHero,
+      rhythmCards: cards.filter((card) => card.key !== metric)
+    });
+  },
+
   async refresh() {
     if (
       this._refreshPromise
@@ -521,6 +563,8 @@ Page({
     const me = isDemo ? demoMe : (data.me || {});
     const cards = metrics.map((metric) => this.decorateMetric(metric, overview[metric.key], me));
     const streak = overview.streak || 0;
+    const heroMetric = cards.some((card) => card.key === this.data.heroMetric) ? this.data.heroMetric : 'glucose';
+    const activeHero = cards.find((card) => card.key === heroMetric) || cards[0];
     this.setData({
       authed: !isDemo,
       loading: false,
@@ -531,17 +575,21 @@ Page({
       todayCount: overview.todayCount || 0,
       streak,
       streakMessage: streak > 0
-        ? `已经坚持记录 ${streak} 天了，每一次记录都值得肯定，继续保持`
+        ? `已经坚持记录 ${streak} 天，每一次记录都值得肯定`
         : '从今天开始记录，慢慢坚持，我们一直陪着您',
-      glucoseCard: cards.find((card) => card.isGlucose),
+      heroMetric,
+      activeHero,
       overviewItems: cards,
-      supportCards: cards.filter((card) => card.isBp || card.isUric),
+      rhythmCards: cards.filter((card) => card.key !== heroMetric),
       allMetricsEmpty: cards.every((card) => card.empty)
     });
     if (isDemo) {
       this._reminders = null;
+      this._medications = null;
       if (this.data.reminderQuotaEmpty) this.setData({ reminderQuotaEmpty: false });
-      if (this.data.medicationPending) this.setData({ medicationPending: 0 });
+      if (this.data.medicationPending || this.data.hasMedications || this.data.nextMedication) {
+        this.setData({ medicationPending: 0, hasMedications: false, nextMedication: null });
+      }
     } else {
       this.syncReminderQuota();
       this.syncMedicationPending();
@@ -549,25 +597,67 @@ Page({
     return data;
   },
 
-  // Medication spec §3.5: how many (time, medication) pairs are still
-  // unticked today. Shown above the quota row, never in guest mode.
   syncMedicationPending() {
     const token = getToken();
     if (!token) return Promise.resolve(null);
     return loadMedications().then((state) => {
       if (getToken() !== token) return null;
+      this._medications = state;
       const pending = pendingCount(state.today);
-      if (pending !== this.data.medicationPending) this.setData({ medicationPending: pending });
+      const hasMedications = Array.isArray(state.medications) && state.medications.length > 0;
+      const nextMedication = firstPendingMedication(state.today);
+      this.setData({
+        medicationPending: pending,
+        hasMedications,
+        nextMedication
+      });
       return state;
     }).catch(() => null);
+  },
+
+  async quickTakeMedication() {
+    const next = this.data.nextMedication;
+    if (!this.data.authed || !next || this.data.takingMedication) return;
+    const medState = this._medications;
+    const templates = medState && medState.template && medState.reminder && medState.reminder.enabled
+      ? { medication: medState.template }
+      : {};
+    // Synchronous inside tap gesture for WeChat one-time subscription.
+    const subscribing = requestSubscribe(templates, ['medication']);
+    const token = getToken();
+    vibrateLight();
+    this.setData({ takingMedication: true });
+    try {
+      const today = await checkin({
+        day: next.day,
+        slot: next.slot,
+        medicationId: next.medicationId,
+        taken: true
+      });
+      if (getToken() !== token) return;
+      const pending = pendingCount(today);
+      this.setData({
+        medicationPending: pending,
+        nextMedication: firstPendingMedication(today)
+      });
+      wx.showToast({ title: `已记：${next.name}`, icon: 'none' });
+      subscribing.then((res) => {
+        if (res && Array.isArray(res.accepted) && res.accepted.length) {
+          reportSubscriptions(res.accepted);
+        }
+      }).catch(() => {});
+    } catch (error) {
+      if (getToken() !== token) return;
+      wx.showToast({ title: error.message || '记录失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ takingMedication: false });
+    }
   },
 
   goMedications() {
     wx.navigateTo({ url: '/pages/medications/index' });
   },
 
-  // Spec §3.4: when an enabled plan has no quota left, offer a one-tap
-  // top-up below the streak banner. Never runs in guest mode.
   syncReminderQuota() {
     const token = getToken();
     if (!token) return Promise.resolve(null);
@@ -583,7 +673,6 @@ Page({
   async prepareReminders() {
     const state = this._reminders;
     if (this.data.reminderPreparing || !this.data.authed || !state) return;
-    // Synchronous, inside the tap: WeChat only opens the dialog from a gesture.
     const subscribing = requestSubscribe(state.templates, enabledTemplateMetrics(state));
     const token = getToken();
     this.setData({ reminderPreparing: true });
@@ -613,14 +702,15 @@ Page({
         key: metric.key,
         name: metric.name,
         unit: metric.unit,
+        unitText: metric.key === 'glucose' ? (me.unit === 'mgdl' ? 'mg/dL' : 'mmol/L') : metric.unit,
         isGlucose: metric.key === 'glucose',
         isBp: metric.key === 'bp',
+        isLipid: metric.key === 'lipid',
         isUric: metric.key === 'uric',
         empty: true,
+        hasGauge: false,
         overviewState: 'empty',
-        overviewStatusLabel: '未记录',
-        overviewIconSrc: overviewIcon(metric.key),
-        metricIconSrc: metricIcon(metric.key)
+        overviewStatusLabel: '未记录'
       };
     }
     const target = Object.assign({ fastingLow: 4.4, fastingHigh: 7, postMealHigh: 10 }, me.target || {});
@@ -631,20 +721,23 @@ Page({
       key: metric.key,
       name: metric.name,
       unit: metric.unit,
+      unitText: metric.unit,
       isGlucose: metric.key === 'glucose',
       isBp: metric.key === 'bp',
+      isLipid: metric.key === 'lipid',
       isUric: metric.key === 'uric',
       latest,
       empty: false,
+      hasGauge: false,
+      compactValue: false,
       statusClass: statusClass(status),
       statusStyle: statusStyle(status),
       statusLabel: neutralStatusLabel(status),
       overviewState: status.key === 'ok' ? 'ok' : 'alert',
       overviewStatusLabel: status.key === 'ok' ? '达标' : neutralStatusLabel(status),
-      overviewIconSrc: overviewIcon(metric.key, status.key),
-      metricIconSrc: metricIcon(metric.key),
       dateText: toDateInput(new Date(latest.measuredAt)),
       overviewDateText: fmtMD(latest.measuredAt),
+      shortDateText: toDateInput(new Date(latest.measuredAt)).slice(5).replace('-', '/'),
       timeText: fmtTime(latest.measuredAt),
       periodText: periodNames[latest.period] || latest.periodName || ''
     };
@@ -655,6 +748,7 @@ Page({
       const low = Number(target.fastingLow);
       const high = Number(fastingPeriods.includes(latest.period) ? target.fastingHigh : target.postMealHigh);
       const gaugeMax = Math.max(20, Math.ceil(Number(latest.valueMmol) / 5) * 5, Math.ceil(high + 2));
+      card.hasGauge = true;
       card.targetText = `${card.periodText || '当前时段'}参考 ${displayGlucoseValue(low, me.unit)}–${displayGlucoseValue(high, me.unit)} ${card.unitText}`;
       card.bandLeft = `${low / gaugeMax * 100}%`;
       card.bandWidth = `${(high - low) / gaugeMax * 100}%`;
@@ -664,15 +758,47 @@ Page({
       card.gaugeMaxText = displayGlucoseValue(gaugeMax, me.unit);
     } else if (metric.key === 'bp') {
       card.valueText = `${latest.sbp}/${latest.dbp}`;
+      card.compactValue = true;
       card.extraText = latest.pulse ? `脉搏 ${latest.pulse}` : '';
+      card.hasGauge = true;
+      card.targetText = '正常参考 <135 / <85 mmHg';
+      const bpMax = Math.max(200, Math.ceil(Number(latest.sbp) / 20) * 20);
+      card.bandLeft = `${90 / bpMax * 100}%`;
+      card.bandWidth = `${(135 - 90) / bpMax * 100}%`;
+      card.dotLeft = `${Math.max(0, Math.min(100, Number(latest.sbp) / bpMax * 100))}%`;
+      card.gaugeMinText = '60';
+      card.gaugeMidText = '135';
+      card.gaugeMaxText = String(bpMax);
+    } else if (metric.key === 'lipid') {
+      const parts = [
+        { abbr: 'TC', value: latest.tc != null ? Number(latest.tc).toFixed(2) : '—' },
+        { abbr: 'TG', value: latest.tg != null ? Number(latest.tg).toFixed(2) : '—' },
+        { abbr: 'LDL', value: latest.ldl != null ? Number(latest.ldl).toFixed(2) : '—' },
+        { abbr: 'HDL', value: latest.hdl != null ? Number(latest.hdl).toFixed(2) : '—' }
+      ];
+      const firstValid = parts.find((item) => item.value !== '—');
+      card.valueText = firstValid ? `${firstValid.abbr} ${firstValid.value}` : '已记录';
+      card.compactValue = true;
+      card.lipidParts = parts;
+      card.targetText = latest.fasting === false ? '非空腹化验' : '空腹化验';
     } else if (metric.key === 'uric') {
-      card.valueText = latest.value;
+      card.valueText = String(latest.value);
+      const upper = me.sex === 'female' ? 360 : 420;
+      const uricMax = Math.max(600, Math.ceil(Number(latest.value) / 100) * 100);
+      card.hasGauge = true;
+      card.targetText = `参考上限 ≤${upper} μmol/L`;
+      card.bandLeft = `${150 / uricMax * 100}%`;
+      card.bandWidth = `${(upper - 150) / uricMax * 100}%`;
+      card.dotLeft = `${Math.max(0, Math.min(100, Number(latest.value) / uricMax * 100))}%`;
+      card.gaugeMinText = '0';
+      card.gaugeMidText = String(upper);
+      card.gaugeMaxText = String(uricMax);
     }
     return card;
   },
 
   goStats(event) {
-    const metric = event.currentTarget.dataset.metric || 'glucose';
+    const metric = event.currentTarget.dataset.metric || this.data.heroMetric || 'glucose';
     setStatMetric(metric);
     wx.switchTab({
       url: '/pages/stats/index',
@@ -681,7 +807,8 @@ Page({
   },
 
   goRecord(event) {
-    const metric = event.currentTarget.dataset.metric || 'glucose';
+    const metric = event.currentTarget.dataset.metric || this.data.heroMetric || 'glucose';
+    vibrateLight();
     setRecordMetric(metric);
     setRecordReturnPath('/pages/home/index');
     wx.switchTab({
