@@ -9,7 +9,19 @@ ENV PATH="$PNPM_HOME:$PATH"
 
 WORKDIR /app
 
-RUN apt-get update \
+RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
+    > /etc/apt/apt.conf.d/80-tangji-retries \
+  && if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+       sed -i \
+         -e 's|http://deb.debian.org/debian|http://mirrors.aliyun.com/debian|g' \
+         -e 's|http://deb.debian.org/debian-security|http://mirrors.aliyun.com/debian-security|g' \
+         /etc/apt/sources.list.d/debian.sources; \
+     fi \
+  && sed -i \
+       -e 's|http://deb.debian.org/debian|http://mirrors.aliyun.com/debian|g' \
+       -e 's|http://deb.debian.org/debian-security|http://mirrors.aliyun.com/debian-security|g' \
+       /etc/apt/sources.list 2>/dev/null || true \
+  && apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates gosu openssl sqlite3 \
   && rm -rf /var/lib/apt/lists/* \
   && corepack enable \
