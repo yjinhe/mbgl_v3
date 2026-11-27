@@ -116,8 +116,11 @@ function publicAppUser(user: {
   };
 }
 
-function createAppToken(app: FastifyInstance, user: { id: string; authVersion: number }) {
-  return app.jwt.sign({ aud: 'app', userId: user.id, ver: user.authVersion });
+function createAppToken(app: FastifyInstance, user: { id: string; authVersion: number }, expiresIn?: string) {
+  return app.jwt.sign(
+    { aud: 'app', userId: user.id, ver: user.authVersion },
+    expiresIn ? { expiresIn } : undefined
+  );
 }
 
 type WechatProvider = 'mini' | 'web';
@@ -160,7 +163,8 @@ async function createAppSession(app: FastifyInstance, provider: WechatProvider, 
   if (user.deactivatedAt) {
     throw new WechatLoginError('账号已注销', { kind: 'deactivated' });
   }
-  return { token: createAppToken(app, user), user: publicAppUser(user) };
+  const expiresIn = provider === 'mini' ? config.miniJwtExpiresIn : undefined;
+  return { token: createAppToken(app, user, expiresIn), user: publicAppUser(user) };
 }
 
 export async function appRoutes(app: FastifyInstance) {

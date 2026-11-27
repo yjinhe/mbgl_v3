@@ -728,6 +728,10 @@ describe('wechat code exchange', () => {
 
     const mini = await request(app.server).post('/api/app/auth/wechat').send({ code: 'web-login-code' }).expect(200);
     expect(mini.body.user.id).toBe(first.body.user.id);
+    const decodedMini = app.jwt.decode<{ iat: number; exp: number }>(mini.body.token);
+    const decodedWeb = app.jwt.decode<{ iat: number; exp: number }>(first.body.token);
+    expect(decodedMini && decodedMini.exp - decodedMini.iat).toBeGreaterThanOrEqual(179 * 86400);
+    expect(decodedWeb && decodedWeb.exp - decodedWeb.iat).toBeLessThanOrEqual(8 * 86400);
     const stored = await prisma.user.findUniqueOrThrow({ where: { id: first.body.user.id } });
     expect(stored.miniOpenid).toBe('mock_web-login-code');
     expect(stored.webOpenid).toBe('mock_web-login-code');

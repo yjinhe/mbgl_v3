@@ -90,6 +90,7 @@ export const config = {
   isProduction,
   jwtSecret,
   jwtExpiresIn: env('JWT_EXPIRES_IN', '7d'),
+  miniJwtExpiresIn: env('MINI_JWT_EXPIRES_IN', '180d'),
   port: Number(env('PORT', '3001')),
   appOrigin,
   webOrigin: appOrigin,
