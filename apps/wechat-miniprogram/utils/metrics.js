@@ -24,6 +24,7 @@ const periodNames = {
 };
 
 const glucosePeriods = ['fasting', 'post_meal_1h', 'post_meal_2h', 'after_breakfast', 'before_lunch', 'after_lunch', 'before_dinner', 'after_dinner', 'bedtime', 'dawn', 'random'];
+const POST_MEAL_PERIODS = ['post_meal_1h', 'post_meal_2h', 'after_breakfast', 'after_lunch', 'after_dinner'];
 const bpPeriods = ['morning', 'daytime', 'evening', 'night'];
 const glucoseTags = ['运动后', '聚餐', '加餐', '感冒', '熬夜', '情绪波动'];
 const bpTags = ['运动后', '情绪波动', '休息后'];
@@ -66,12 +67,12 @@ function neutralStatusLabel(status) {
 function inferGlucosePeriod(date = new Date()) {
   const hour = date.getHours() + date.getMinutes() / 60;
   if (hour >= 5 && hour < 9) return 'fasting';
-  if (hour >= 9 && hour < 11) return 'after_breakfast';
+  if (hour >= 9 && hour < 11) return 'post_meal_2h';
   if (hour >= 11 && hour < 12) return 'before_lunch';
-  if (hour >= 12 && hour < 15) return 'after_lunch';
+  if (hour >= 12 && hour < 15) return 'post_meal_2h';
   if (hour >= 15 && hour < 17) return 'random';
   if (hour >= 17 && hour < 18.5) return 'before_dinner';
-  if (hour >= 18.5 && hour < 21.5) return 'after_dinner';
+  if (hour >= 18.5 && hour < 21.5) return 'post_meal_2h';
   if (hour >= 21.5) return 'bedtime';
   return 'dawn';
 }
@@ -157,6 +158,7 @@ function readRecord(metric, record, unit = 'mmol') {
 }
 
 module.exports = {
+  POST_MEAL_PERIODS,
   bpPeriods,
   bpStatus,
   bpTags,

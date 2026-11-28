@@ -30,8 +30,11 @@
               <text wx:else>糖</text>
               <button class="avatar-trigger" open-type="chooseAvatar" disabled="{{updatingAvatar}}" bindchooseavatar="onChooseAvatar"></button>
             </view>
-            <view>
-              <view class="n">{{me.nickname}}</view>
+            <view class="me-head-info">
+              <view class="me-name-row">
+                <view class="n">{{me.nickname}}</view>
+                <button class="edit-name-pill" hover-class="tap-soft" bindtap="openNicknameModal">改称呼</button>
+              </view>
               <view class="d">{{updatingAvatar ? '正在更新头像…' : '点击头像可以更换'}} · 已记录 {{me.stats.totalRecords}} 条</view>
             </view>
           </view>
@@ -45,6 +48,10 @@
 
           <view class="sec-label">健康档案与数据</view>
           <view class="card cell-card">
+            <view class="cell" bindtap="openTargetModal">
+              <view class="cm"><view class="ct">血糖参考目标</view><view class="cs">空腹 {{targetFastText}} · 餐后 ≤{{targetPostText}} {{targetUnitText}}</view></view>
+              <view class="cv">调整 ›</view>
+            </view>
             <view class="cell">
               <view class="cm"><view class="ct">性别</view><view class="cs">影响尿酸参考上限</view></view>
               <view class="seg mini-seg"><button class="{{sexMaleClass}}" data-key="sex" data-value="male" bindtap="patch">男</button><button class="{{sexFemaleClass}}" data-key="sex" data-value="female" bindtap="patch">女</button></view>
@@ -68,6 +75,61 @@
 
           <view class="foot-note">糖迹仅用于个人健康数据记录，不提供诊断、治疗或个性化建议</view>
         </block>
+      </view>
+    </view>
+
+    <!-- 修改称呼弹窗 -->
+    <view wx:if="{{nicknameModalOn}}" class="mine-modal-mask">
+      <view class="mine-modal-dialog">
+        <view class="mine-modal-title">修改称呼</view>
+        <view class="mine-modal-sub">该称呼会显示在首页和「给家人看」周卡抬头中。</view>
+        <form bindsubmit="saveNickname">
+          <input
+            class="mine-modal-input"
+            name="nickname"
+            type="nickname"
+            value="{{nicknameDraft}}"
+            maxlength="30"
+            confirm-type="done"
+            placeholder="输入称呼或点选微信昵称"
+            bindinput="onNicknameInput"
+          />
+          <view class="mine-modal-actions">
+            <button class="btn line mine-modal-btn" disabled="{{savingNickname}}" bindtap="closeNicknameModal">取消</button>
+            <button class="btn primary mine-modal-btn" form-type="submit" loading="{{savingNickname}}" disabled="{{savingNickname}}">保存称呼</button>
+          </view>
+        </form>
+      </view>
+    </view>
+
+    <!-- 个性化血糖参考目标弹窗 -->
+    <view wx:if="{{targetModalOn}}" class="mine-modal-mask">
+      <view class="mine-modal-dialog">
+        <view class="mine-modal-title">血糖参考目标（{{targetUnitText}}）</view>
+        <view class="mine-modal-sub">参考范围仅用于个人记录标注，请按医生为您告知的目标填写。</view>
+        <view class="target-presets">
+          <button class="target-preset-btn" data-preset="standard" bindtap="applyTargetPreset">常规参考</button>
+          <button class="target-preset-btn" data-preset="relaxed" bindtap="applyTargetPreset">宽松参考（高龄常用）</button>
+        </view>
+        <view class="target-field">
+          <text class="target-label">空腹下限</text>
+          <input class="target-input num" type="digit" value="{{targetDraft.fastingLow}}" data-field="fastingLow" bindinput="onTargetInput" />
+          <text class="target-unit">{{targetUnitText}}</text>
+        </view>
+        <view class="target-field">
+          <text class="target-label">空腹上限</text>
+          <input class="target-input num" type="digit" value="{{targetDraft.fastingHigh}}" data-field="fastingHigh" bindinput="onTargetInput" />
+          <text class="target-unit">{{targetUnitText}}</text>
+        </view>
+        <view class="target-field">
+          <text class="target-label">餐后上限</text>
+          <input class="target-input num" type="digit" value="{{targetDraft.postMealHigh}}" data-field="postMealHigh" bindinput="onTargetInput" />
+          <text class="target-unit">{{targetUnitText}}</text>
+        </view>
+        <view class="mine-modal-actions">
+          <button class="btn line mine-modal-btn" disabled="{{savingTarget}}" bindtap="closeTargetModal">取消</button>
+          <button class="btn primary mine-modal-btn" loading="{{savingTarget}}" disabled="{{savingTarget}}" bindtap="saveTarget">保存目标</button>
+        </view>
       </view>
     </view>
   </view>

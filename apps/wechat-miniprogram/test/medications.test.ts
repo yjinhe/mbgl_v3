@@ -458,6 +458,7 @@ describe('weekly report medication line', () => {
     drawWeeklyPage(ctx, result.pages.at(-1));
     const line = text.find((item) => item.text === '本周服药：计划 14 次，完成 10 次');
     expect(line).toBeDefined();
-    expect(line!.y).toBeLessThan(text.find((item) => item.text.startsWith('第 1 / 1 张'))!.y);
+    expect(line!.y).toBeLessThan(text.find((item) => item.text.startsWith('第 2 / 2 张'))!.y);
+    expect(result.pages[0].summaryBlocks.some((block: any) => block.primary === '本周服药：计划 14 次，完成 10 次')).toBe(true);
   });
 });

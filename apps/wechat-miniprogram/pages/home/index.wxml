@@ -125,8 +125,26 @@
         </view>
 
         <view class="mcard rhythm-card">
-          <!-- 1. 常用药今日打卡行（已登录且有用药安排） -->
-          <view wx:if="{{authed && nextMedication}}" class="rhythm-row" hover-class="rhythm-row-hover" hover-stay-time="80" bindtap="goMedications">
+          <!-- 1. 常用药今日打卡与 3 秒原地撤销 -->
+          <view wx:if="{{authed && recentTakenMed}}" class="rhythm-row rhythm-undo-row" hover-class="rhythm-row-hover" hover-stay-time="80" bindtap="goMedications">
+            <view class="rhythm-time">
+              <text class="rhythm-time-main num">{{recentTakenMed.slot}}</text>
+              <text class="rhythm-time-sub">用药</text>
+            </view>
+            <view class="rhythm-bar bar-ok"></view>
+            <view class="rhythm-main">
+              <view class="rhythm-title rhythm-done-title">已记：{{recentTakenMed.name}} ✓</view>
+              <view class="rhythm-sub">点错了？可点右侧原地撤销</view>
+            </view>
+            <button
+              class="rhythm-action-btn undo-act"
+              disabled="{{takingMedication}}"
+              hover-class="tap-soft"
+              catchtap="undoQuickMedication"
+            >撤销</button>
+          </view>
+
+          <view wx:elif="{{authed && nextMedication}}" class="rhythm-row" hover-class="rhythm-row-hover" hover-stay-time="80" bindtap="goMedications">
             <view class="rhythm-time">
               <text class="rhythm-time-main num">{{nextMedication.slot}}</text>
               <text class="rhythm-time-sub">用药</text>
@@ -170,42 +188,7 @@
             <text class="rhythm-done-tag">已记 ✓</text>
           </view>
 
-          <!-- 2. 其余指标速览与 1 步快记 -->
-          <view
-            wx:for="{{rhythmCards}}"
-            wx:key="key"
-            class="rhythm-row"
-            data-metric="{{item.key}}"
-            hover-class="rhythm-row-hover"
-            hover-stay-time="80"
-            bindtap="selectHeroMetric"
-          >
-            <view class="rhythm-time">
-              <text class="rhythm-time-main">{{item.name}}</text>
-              <text class="rhythm-time-sub num">{{item.empty ? '未记' : item.shortDateText}}</text>
-            </view>
-            <view class="rhythm-bar {{item.empty ? 'bar-empty' : 'bar-' + item.statusClass}}"></view>
-            <view class="rhythm-main">
-              <view wx:if="{{item.empty}}" class="rhythm-empty-copy">还没有{{item.name}}记录</view>
-              <block wx:else>
-                <view class="rhythm-val-line">
-                  <text class="rhythm-val num" style="{{item.statusStyle}}">{{item.valueText}}</text>
-                  <text wx:if="{{item.unitText}}" class="rhythm-unit">{{item.unitText}}</text>
-                  <text class="pill {{item.statusClass}} rhythm-pill">{{item.statusLabel}}</text>
-                </view>
-                <view class="rhythm-sub">{{item.extraText ? item.extraText + ' · ' : ''}}{{item.timeText}}{{item.periodText ? ' · ' + item.periodText : ''}}</view>
-              </block>
-            </view>
-            <button
-              class="rhythm-plus-btn"
-              data-metric="{{item.key}}"
-              aria-label="记一笔{{item.name}}"
-              hover-class="tap-soft"
-              catchtap="goRecord"
-            >＋</button>
-          </view>
-
-          <!-- 3. 明日提醒额度补充行（仅登录且额度用尽时出现） -->
+          <!-- 2. 明日提醒额度补充行（置顶待办区，不再被低频空指标挤出首屏） -->
           <view
             wx:if="{{authed && reminderQuotaEmpty}}"
             class="rhythm-row rhythm-reminder-row {{reminderPreparing ? 'busy' : ''}}"
@@ -225,6 +208,54 @@
               <view class="rhythm-sub">点一下即可按时收到微信通知</view>
             </view>
             <text class="rhythm-gold-act">{{reminderPreparing ? '请稍候…' : '准备好 ›'}}</text>
+          </view>
+
+          <!-- 3. 已记录的其余指标速览与 1 步快记 -->
+          <view
+            wx:for="{{recordedRhythmCards}}"
+            wx:key="key"
+            class="rhythm-row"
+            data-metric="{{item.key}}"
+            data-scroll-top="1"
+            hover-class="rhythm-row-hover"
+            hover-stay-time="80"
+            bindtap="selectHeroMetric"
+          >
+            <view class="rhythm-time">
+              <text class="rhythm-time-main">{{item.name}}</text>
+              <text class="rhythm-time-sub num">{{item.shortDateText}}</text>
+            </view>
+            <view class="rhythm-bar bar-{{item.statusClass}}"></view>
+            <view class="rhythm-main">
+              <view class="rhythm-val-line">
+                <text class="rhythm-val num" style="{{item.statusStyle}}">{{item.valueText}}</text>
+                <text wx:if="{{item.unitText}}" class="rhythm-unit">{{item.unitText}}</text>
+                <text class="pill {{item.statusClass}} rhythm-pill">{{item.statusLabel}}</text>
+              </view>
+              <view class="rhythm-sub">{{item.extraText ? item.extraText + ' · ' : ''}}{{item.timeText}}{{item.periodText ? ' · ' + item.periodText : ''}}</view>
+            </view>
+            <button
+              class="rhythm-plus-btn"
+              data-metric="{{item.key}}"
+              aria-label="记一笔{{item.name}}"
+              hover-class="tap-soft"
+              catchtap="goRecord"
+            >＋</button>
+          </view>
+
+          <!-- 4. 从未记录的低频指标收进轻巧一行快捷入口 -->
+          <view wx:if="{{emptyRhythmCards.length}}" class="rhythm-row rhythm-empty-compact">
+            <view class="rhythm-empty-label">尚未记录</view>
+            <view class="rhythm-empty-chips">
+              <button
+                wx:for="{{emptyRhythmCards}}"
+                wx:key="key"
+                class="rhythm-empty-chip"
+                data-metric="{{item.key}}"
+                hover-class="tap-soft"
+                catchtap="goRecord"
+              >{{item.name}} ＋</button>
+            </view>
           </view>
         </view>
 

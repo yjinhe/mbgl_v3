@@ -87,6 +87,45 @@ describe('record presentation and history recovery', () => {
     expect(afterMeal.targetText).toBe('餐后2小时参考 79–180 mg/dL');
     expect(afterMeal.gaugeMaxText).toBe('360');
     expect(parseFloat(afterMeal.dotLeft)).toBeLessThan(parseFloat(afterMeal.bandLeft) + parseFloat(afterMeal.bandWidth));
+
+    const bp = page.decorateMetric({ key: 'bp', name: '血压', unit: 'mmHg' }, {
+      latest: { sbp: 128, dbp: 81, pulse: 72, period: 'morning', measuredAt: '2026-08-21T07:30:00+08:00', status: { key: 'ok', label: '正常' } }
+    }, { unit: 'mmol' });
+    expect(bp.gaugeMinText).toBe('60');
+    expect(bp.gaugeMidText).toBe('130');
+    expect(bp.gaugeMaxText).toBe('200');
+    expect(parseFloat(bp.dotLeft)).toBeLessThan(50);
+
+    const uric = page.decorateMetric({ key: 'uric', name: '尿酸', unit: 'μmol/L' }, {
+      latest: { value: 356, measuredAt: '2026-08-21T07:30:00+08:00', status: { key: 'ok', label: '达标' } }
+    }, { unit: 'mmol', sex: 'male' });
+    expect(uric.gaugeMinText).toBe('0');
+    expect(uric.gaugeMidText).toBe('300');
+    expect(uric.gaugeMaxText).toBe('600');
+    expect(parseFloat(uric.dotLeft)).toBeGreaterThan(50);
+    expect(parseFloat(uric.dotLeft)).toBeLessThan(parseFloat(uric.bandLeft) + parseFloat(uric.bandWidth));
+  });
+
+  test('allows undoing a home quick medication check-in in place', async () => {
+    const checkin = vi.fn()
+      .mockResolvedValueOnce({ day: '2026-08-21', slots: [{ time: '07:30', items: [{ medicationId: 'm1', name: '二甲双胍', taken: true }] }] })
+      .mockResolvedValueOnce({ day: '2026-08-21', slots: [{ time: '07:30', items: [{ medicationId: 'm1', name: '二甲双胍', taken: false }] }] });
+    const page = pageFor('home', {
+      '../../utils/medications': {
+        checkin,
+        loadMedications: async () => ({ medications: [], today: { day: '2026-08-21', slots: [] }, reminder: { enabled: false, quota: 0 }, template: '' }),
+        pendingCount: (today: any) => today.slots.flatMap((s: any) => s.items).filter((i: any) => !i.taken).length
+      }
+    });
+    page.setData({ authed: true, nextMedication: { day: '2026-08-21', slot: '07:30', medicationId: 'm1', name: '二甲双胍' }, medicationPending: 1 });
+    await page.quickTakeMedication();
+    expect(page.data.recentTakenMed).toMatchObject({ medicationId: 'm1', name: '二甲双胍' });
+    expect(page.data.medicationPending).toBe(0);
+
+    await page.undoQuickMedication();
+    expect(checkin).toHaveBeenLastCalledWith({ day: '2026-08-21', slot: '07:30', medicationId: 'm1', taken: false });
+    expect(page.data.recentTakenMed).toBeNull();
+    expect(page.data.medicationPending).toBe(1);
   });
 
   test('clears the previous metric immediately and allows recovery after loading fails', async () => {

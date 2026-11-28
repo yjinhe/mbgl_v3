@@ -65,7 +65,24 @@ describe('stats values and periods', () => {
     expect(empty.summary.map((item: any) => item.value)).toEqual([0, '—', '—', '—']);
     const view = buildStatsView({ series: [{ sbp: 130, dbp: 80, pulse: 72, measuredAt: now.toISOString() }] }, { now, metric: 'bp' });
     expect(view.bars.at(-1)).toMatchObject({ value: 130, secondValue: 80 });
-    expect(view.detailRows[0].lines).toEqual(['130/80 mmHg  心率 72']);
+    expect(view.detailRows[0].lines).toEqual(['130/80 mmHg  脉搏 72']);
+  });
+
+  test('groups all post-meal periods under post_meal and enriches bars and details with status and context', () => {
+    const data = {
+      series: {
+        points: [
+          { ...glucose('f1', 6.2, 'fasting', '2026-09-04T07:00:00+08:00'), tags: [], note: '' },
+          { ...glucose('pm1', 9.2, 'after_breakfast', '2026-09-04T10:00:00+08:00'), tags: ['聚餐'], note: '吃了面条' },
+          { ...glucose('pm2', 11.4, 'post_meal_2h', '2026-09-05T19:30:00+08:00'), tags: ['熬夜'], note: '晚餐偏多' }
+        ]
+      }
+    };
+    const postMeal = buildStatsView(data, { now, period: 'post_meal' });
+    expect(postMeal.totalCount).toBe(2);
+    expect(postMeal.detailRows[0]).toMatchObject({ id: 'pm2', statusLabel: '偏高', tags: ['熬夜'], note: '晚餐偏多' });
+    expect(postMeal.bars.at(-1).statusClass).toBe('hi');
+    expect(postMeal.refLine).toMatchObject({ label: '餐后上限 10.0' });
   });
 
   test('uses Beijing dates consistently even when the timestamp is on the previous UTC day', () => {
@@ -75,40 +92,51 @@ describe('stats values and periods', () => {
 });
 
 describe('weekly image report', () => {
-  test('paginates all records without dropping or repeating any and separates glucose periods', () => {
+  test('paginates all records without dropping or repeating any and puts a summary cover page first', () => {
     const points = Array.from({ length: 19 }, (_, index) => glucose(`g${index}`, 5 + index / 10));
     points.push(glucose('one-hour', 9, 'post_meal_1h'), glucose('two-hour', 8, 'post_meal_2h'));
     const report = { from: '2026-08-30T00:00:00+08:00', to: now.toISOString(), sections: { glucose: { series: { points } }, bp: { series: [{ id: 'bp1', sbp: 130, dbp: 80, measuredAt: now.toISOString() }] } } };
     const result = buildWeeklyPages(report, { nickname: '家人', unit: 'mmol' });
     expect(result.totalRecords).toBe(22);
-    expect(result.pages).toHaveLength(6);
-    expect(result.pages.every((page: any) => page.rows.length <= PAGE_SIZE)).toBe(true);
-    const ids = result.pages.flatMap((page: any) => page.rows.map((row: any) => row.id));
+    expect(result.pages).toHaveLength(7);
+    expect(result.pages[0]).toMatchObject({ isCover: true, sectionTitle: '近7天一图总览', pageNumber: 1, pageCount: 7 });
+    expect(result.pages[0].summaryBlocks).toHaveLength(2);
+    const detailPages = result.pages.slice(1);
+    expect(detailPages.every((page: any) => page.rows.length <= PAGE_SIZE)).toBe(true);
+    const ids = detailPages.flatMap((page: any) => page.rows.map((row: any) => row.id));
     expect(ids).toHaveLength(22);
     expect(new Set(ids).size).toBe(22);
-    expect(result.pages.map((page: any) => page.sectionTitle)).toEqual(['血糖 · 空腹', '血糖 · 空腹', '血糖 · 空腹', '血糖 · 餐后1小时', '血糖 · 餐后2小时', '血压']);
-    expect(result.pages.at(-1)).toMatchObject({ pageNumber: 6, pageCount: 6, totalRecords: 22 });
+    expect(detailPages.map((page: any) => page.sectionTitle)).toEqual(['血糖 · 空腹', '血糖 · 空腹', '血糖 · 空腹', '血糖 · 餐后1小时', '血糖 · 餐后2小时', '血压']);
+    expect(result.pages.at(-1)).toMatchObject({ pageNumber: 7, pageCount: 7, totalRecords: 22 });
   });
 
   test('excludes records outside the report and includes all four lipid fields with missing markers', () => {
     const report = { from: '2026-08-30T00:00:00+08:00', to: now.toISOString(), sections: { glucose: { series: { points: [glucose('old', 8, 'fasting', '2026-08-29T23:59:00+08:00')] } }, lipid: { series: [{ id: 'lipid1', tc: 4.5, tg: 1.2, ldl: null, hdl: 1.3, measuredAt: now.toISOString() }] } } };
     const result = buildWeeklyPages(report);
     expect(result.totalRecords).toBe(1);
-    expect(result.pages[0].rows[0].lines).toEqual(['TC 4.50  TG 1.20', 'LDL-C —  HDL-C 1.30']);
-    expect(result.pages[0].metric).toBe('lipid');
+    expect(result.pages[0].isCover).toBe(true);
+    expect(result.pages[1].rows[0].lines).toEqual(['TC 4.50  TG 1.20', 'LDL-C —  HDL-C 1.30']);
+    expect(result.pages[1].metric).toBe('lipid');
   });
 
-  test('draws every record, range, unit, page number and neutral note into the actual canvas', () => {
+  test('draws both the overview cover and detail records into the actual canvas', () => {
     const points = Array.from({ length: 8 }, (_, index) => glucose(`g${index}`, 5 + index));
     const result = buildWeeklyPages({ from: '2026-08-30', to: '2026-09-05', sections: { glucose: { series: { points } } } }, { unit: 'mgdl', nickname: '妈妈' });
+    const coverText: Array<{ text: string; y: number }> = [];
+    const coverCtx = { setFontSize: vi.fn(), setFillStyle: vi.fn(), fillRect: vi.fn(), measureText: (value: string) => ({ width: value.length * 22 }), fillText: (value: string, _x: number, y: number) => coverText.push({ text: value, y }) };
+    drawWeeklyPage(coverCtx, result.pages[0]);
+    expect(coverText.map((item) => item.text)).toContain('近7天一图总览');
+    expect(coverText.map((item) => item.text).join('\n')).toContain('血糖 · 本周共 8 次');
+    expect(coverText.every((item) => item.y > 0 && item.y < result.pages[0].height)).toBe(true);
+
     const text: Array<{ text: string; y: number }> = [];
     const ctx = { setFontSize: vi.fn(), setFillStyle: vi.fn(), fillRect: vi.fn(), measureText: (value: string) => ({ width: value.length * 22 }), fillText: (value: string, _x: number, y: number) => text.push({ text: value, y }) };
-    drawWeeklyPage(ctx, result.pages[0]);
+    drawWeeklyPage(ctx, result.pages[1]);
     expect(text.filter((item) => item.text.includes('mg/dL'))).toHaveLength(8);
     expect(text.map((item) => item.text).join('\n')).toContain('2026/08/30 — 2026/09/05');
-    expect(text.map((item) => item.text)).toContain('第 1 / 1 张');
+    expect(text.map((item) => item.text)).toContain('第 2 / 2 张 · 请留意其余图片');
     expect(text.map((item) => item.text)).toContain('仅供个人记录与家人沟通，不作为诊疗依据。');
-    expect(text.every((item) => item.y > 0 && item.y < result.pages[0].height)).toBe(true);
+    expect(text.every((item) => item.y > 0 && item.y < result.pages[1].height)).toBe(true);
   });
 });
 

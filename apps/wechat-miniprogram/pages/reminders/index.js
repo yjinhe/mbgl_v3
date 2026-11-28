@@ -37,6 +37,8 @@ Page({
   },
 
   onShow() {
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app && typeof app.syncNavStyle === 'function') app.syncNavStyle(this);
     this.load();
   },
 

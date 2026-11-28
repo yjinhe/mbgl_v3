@@ -69,6 +69,8 @@ describe('wechat miniprogram structure', () => {
     expect(metricsJs).toContain("name: '尿酸'");
     expect(mineWxml).toContain('导出全部记录');
     expect(mineWxml).toContain('回收站');
+    expect(mineWxml).toContain('改称呼');
+    expect(mineWxml).toContain('血糖参考目标');
     expect(fs.readFileSync(path.join(root, 'pages/recycle/index.wxml'), 'utf8')).toContain('永久删除');
   });
 
@@ -145,10 +147,13 @@ describe('wechat miniprogram structure', () => {
     expect(homeJs).toContain('cards.every((card) => card.empty)');
     expect(homeJs).toContain('selectHeroMetric');
     expect(homeJs).toContain('quickTakeMedication');
+    expect(homeJs).toContain('undoQuickMedication');
+    expect(homeJs).toContain('onShareAppMessage');
     expect(homeWxml).toContain('jade-hero');
     expect(homeWxml).toContain('hero-tabs');
     expect(homeWxml).toContain('今日健康节律');
     expect(homeWxml).toContain('rhythm-card');
+    expect(homeWxml).toContain('emptyRhythmCards');
     expect(homeWxml).toContain('streakMessage');
     expect(homeWxml).not.toMatch(/[⌂☰↗◯]/);
     expect(homeWxss).toContain('.hero-tabs');

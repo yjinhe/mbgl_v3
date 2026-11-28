@@ -143,6 +143,7 @@ Page({
     toastOn: '',
     sheetOn: 'on',
     maskOn: 'on',
+    saveBanner: null,
     reminderOffer: null,
     reminderOfferBusy: false,
     navStyle: ''
@@ -178,6 +179,8 @@ Page({
 
   async onShow() {
     syncTabBar(this);
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app && typeof app.syncNavStyle === 'function') app.syncNavStyle(this);
     const token = getToken();
     if (this._sessionToken !== token) {
       this._sessionToken = token;
@@ -238,18 +241,29 @@ Page({
   },
 
   onHide() {
+    clearTimeout(this._autoCloseTimer);
     this.persistDraft();
     // The "已开启" confirmation only needs to be seen once.
-    if (this.data.reminderOffer && this.data.reminderOffer.done) this.setData({ reminderOffer: null });
+    const patch = {};
+    if (this.data.saveBanner) patch.saveBanner = null;
+    if (this.data.reminderOffer && this.data.reminderOffer.done) patch.reminderOffer = null;
+    if (Object.keys(patch).length) this.setData(patch);
   },
 
   onUnload() {
     this.persistDraft();
     clearTimeout(this.toastTimer);
+    clearTimeout(this._autoCloseTimer);
+  },
+
+  stayToRecordMore() {
+    clearTimeout(this._autoCloseTimer);
+    if (this.data.saveBanner) this.setData({ saveBanner: null });
   },
 
   setMetric(event) {
     if (this.data.editingId || this.data.saving) return;
+    this.stayToRecordMore();
     this.setMetricValue(event.currentTarget.dataset.metric);
   },
 
@@ -663,9 +677,7 @@ Page({
 
   pressKey(event) {
     if (this.data.saving) return;
-    if (typeof wx !== 'undefined' && typeof wx.vibrateShort === 'function') {
-      try { wx.vibrateShort({ type: 'light' }); } catch (error) { /* ignore */ }
-    }
+    this.stayToRecordMore();
     const key = event.currentTarget.dataset.key;
     const metric = this.data.metric;
     if (metric === 'bp') {
@@ -749,6 +761,7 @@ Page({
 
   onLipidInput(event) {
     if (this.data.saving) return;
+    this.stayToRecordMore();
     const key = event.currentTarget.dataset.key;
     this.setData({ [`lipid.${key}`]: event.detail.value }, () => {
       this.updateLipidItems();
@@ -961,9 +974,12 @@ Page({
         this.persistDraft();
       }
       await this.settleReminderSubscription(subscribing);
-      if (!editingId) await this.offerReminder(metric, savedTime, savedPeriod);
+      if (!editingId) await this.offerReminder(metric, savedTime, savedPeriod, presentation);
       if (token !== getToken()) return;
-      this.showSaveSuccess(presentation, result && result.safetyAlert, Boolean(editingId));
+      const safetyAlert = result && result.safetyAlert;
+      if (safetyAlert || editingId || !this.data.reminderOffer) {
+        this.showSaveSuccess(presentation, safetyAlert, Boolean(editingId));
+      }
     } catch (error) {
       if (token !== getToken()) return;
       if (handleRequestError(this, error, token, { pendingRecord })) return;
@@ -1085,17 +1101,35 @@ Page({
   },
 
   showSaveSuccess(presentation, safetyAlert, edited = false) {
-    wx.showModal({
-      title: edited ? '记录已修改' : (safetyAlert ? '记录已保存，请留意' : '记录已保存'),
-      content: `${presentation.summary}\n记录时间：${presentation.timeText}${this.safetyNotice(safetyAlert)}`,
-      cancelText: '再记一笔',
-      showCancel: !edited,
-      confirmText: '完成返回',
-      success: (result) => {
-        if (result.confirm) this.closeSheet();
-      },
-      fail: () => this.showToast('记录已保存')
+    clearTimeout(this._autoCloseTimer);
+    if (safetyAlert) {
+      wx.showModal({
+        title: edited ? '记录已修改，请留意' : '记录已保存，请留意',
+        content: `${presentation.summary}\n记录时间：${presentation.timeText}${this.safetyNotice(safetyAlert)}`,
+        cancelText: '再记一笔',
+        showCancel: !edited,
+        confirmText: '完成返回',
+        success: (result) => {
+          if (result.confirm) this.closeSheet();
+        },
+        fail: () => this.showToast('记录已保存')
+      });
+      return;
+    }
+    this.setData({
+      saveBanner: {
+        title: edited ? '记录已修改' : '记录已保存',
+        summary: presentation.summary,
+        hint: '即将自动返回',
+        edited
+      }
     });
+    this._autoCloseTimer = setTimeout(() => {
+      if (this.data.saveBanner) {
+        this.setData({ saveBanner: null });
+        this.closeSheet();
+      }
+    }, 950);
   },
 
   // Loads the reminder plans/templates for the logged-in user (cached in
@@ -1141,7 +1175,7 @@ Page({
 
   // Spec §3.1: after the first successful glucose/bp save with no enabled
   // plan, show the in-page banner unless the user chose "以后再说" before.
-  async offerReminder(metric, timeValue, period) {
+  async offerReminder(metric, timeValue, period, presentation = null) {
     if (!this.data.authed || (metric !== 'glucose' && metric !== 'bp')) return;
     if (wasOfferDismissed(metric)) return;
     const token = getToken();
@@ -1155,6 +1189,8 @@ Page({
         time: roundToFiveMinutes(timeValue),
         period: metric === 'glucose' ? period : null,
         question: offerQuestion(metric),
+        savedSummary: presentation ? presentation.summary : '',
+        savedTimeText: presentation ? presentation.timeText : '',
         done: false,
         doneText: ''
       },
@@ -1232,5 +1268,12 @@ Page({
 
   markProfileFresh() {
     markPageFresh(this, 'record:profile', RECORD_CACHE_DOMAINS, getToken());
+  },
+
+  onShareAppMessage() {
+    return {
+      title: '糖迹 · 3秒记录血糖血压，清爽好上手',
+      path: '/pages/home/index'
+    };
   }
 });

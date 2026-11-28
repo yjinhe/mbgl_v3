@@ -9,13 +9,18 @@ const { buildWeeklyPages, drawWeeklyPage } = require('../../utils/weekly-report'
 Page({
   data: {
     authed: false, loading: false, generating: false, saving: false, error: '', imageError: '',
-    navStyle: '', rangeText: '', totalRecords: 0, pageCount: 0, pageIndex: 0,
+    navStyle: '', rangeText: '', totalRecords: 0, pageCount: 0, pageIndex: 0, pageTabs: [],
     sectionTitle: '', imagePath: '', canvasHeight: 1600, medicationText: ''
   },
 
   onLoad() {
     this.setData({ navStyle: getApp().globalData.navStyle });
     this.load();
+  },
+
+  onShow() {
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app && typeof app.syncNavStyle === 'function') app.syncNavStyle(this);
   },
 
   onUnload() {
@@ -49,9 +54,22 @@ Page({
         me = demoMe;
       }
       if (!this.isCurrent(seq)) return;
-      const result = buildWeeklyPages(report, { unit: me && me.unit || 'mmol', nickname: me && me.nickname || '', demo: !authed });
+      const result = buildWeeklyPages(report, {
+        unit: me && me.unit || 'mmol',
+        nickname: me && me.nickname || '',
+        target: me && me.target || null,
+        sex: me && me.sex || null,
+        demo: !authed
+      });
       this._pages = result.pages;
-      this.setData({ rangeText: result.rangeText, totalRecords: result.totalRecords, pageCount: result.pages.length, pageIndex: 0, medicationText: result.medicationText || '' });
+      this.setData({
+        rangeText: result.rangeText,
+        totalRecords: result.totalRecords,
+        pageCount: result.pages.length,
+        pageIndex: 0,
+        pageTabs: this.tabsFor(result.pages, 0),
+        medicationText: result.medicationText || ''
+      });
       if (result.pages.length) await this.renderCurrent();
     } catch (error) {
       if (!this.isCurrent(seq)) return;
@@ -93,11 +111,26 @@ Page({
     }
   },
 
+  tabsFor(pages, activeIndex) {
+    return (pages || []).map((page, index) => ({
+      index,
+      label: page.isCover ? '一图总览' : page.sectionTitle.replace(/\s*·\s*/g, '·'),
+      active: index === activeIndex
+    }));
+  },
+
+  selectPage(event) {
+    if (this.data.generating) return;
+    const index = Number(event.currentTarget.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= this._pages.length || index === this.data.pageIndex) return;
+    this.setData({ pageIndex: index, pageTabs: this.tabsFor(this._pages, index) }, () => this.renderCurrent());
+  },
+
   changePage(event) {
     if (this.data.generating) return;
     const index = this.data.pageIndex + Number(event.currentTarget.dataset.step);
     if (index < 0 || index >= this._pages.length) return;
-    this.setData({ pageIndex: index }, () => this.renderCurrent());
+    this.setData({ pageIndex: index, pageTabs: this.tabsFor(this._pages, index) }, () => this.renderCurrent());
   },
 
   preview() {
@@ -137,5 +170,12 @@ Page({
 
   goLogin() {
     wx.switchTab({ url: '/pages/mine/index' });
+  },
+
+  onShareAppMessage() {
+    return {
+      title: '糖迹 · 给家人看近7天健康记录',
+      path: '/pages/home/index'
+    };
   }
 });

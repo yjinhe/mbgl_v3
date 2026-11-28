@@ -12,10 +12,10 @@ Page({
   data: {
     authed: false, loading: false, error: '',
     metrics: metrics.map((item) => Object.assign({}, item, { className: item.key === 'glucose' ? 'on' : '' })),
-    metric: 'glucose', unit: 'mmol', range: 7, range7Class: 'on', range30Class: '', range90Class: '',
+    metric: 'glucose', unit: 'mmol', target: null, sex: null, range: 7, range7Class: 'on', range30Class: '', range90Class: '',
     period: 'all', periods: PERIOD_FILTERS.map((item) => Object.assign({}, item, { className: item.key === 'all' ? 'on' : '' })),
     lipidKey: 'tc', lipidOptions: lipidItems.map((item) => Object.assign({}, item, { className: item.key === 'tc' ? 'on' : '' })),
-    summary: [], bars: [], visibleRows: [], visibleCount: 0, totalCount: 0, hasMoreRows: false, hasBars: false,
+    summary: [], bars: [], refLine: null, visibleRows: [], visibleCount: 0, totalCount: 0, hasMoreRows: false, hasBars: false,
     footnote: '数据仅供个人记录与沟通参考，不作为判断身体状况的依据。', navStyle: ''
   },
 
@@ -23,6 +23,8 @@ Page({
 
   onShow() {
     syncTabBar(this);
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app && typeof app.syncNavStyle === 'function') app.syncNavStyle(this);
     const selected = consumeStatMetric();
     if (selected && selected !== this.data.metric) return this.setMetricValue(selected);
     if (!this.isDataFresh()) this.load();
@@ -93,12 +95,15 @@ Page({
       }
       requestToken = getToken();
       this.setData({ authed: true });
-      const queryPeriod = metric === 'glucose' ? `&period=${period}` : '';
+      const apiPeriod = period === 'post_meal' ? 'all' : period;
+      const queryPeriod = metric === 'glucose' ? `&period=${apiPeriod}` : '';
       const [data, me] = await Promise.all([request(`/api/app/stats?metric=${metric}&range=${range}${queryPeriod}`), fetchMe()]);
       if (!current()) return;
       const unit = me && me.unit ? me.unit : 'mmol';
-      this.setData({ authed: true, unit });
-      this.applyStats(data || {}, unit);
+      const target = me && me.target ? me.target : null;
+      const sex = me && me.sex ? me.sex : null;
+      this.setData({ authed: true, unit, target, sex });
+      this.applyStats(data || {}, unit, target, sex);
       this.markDataFresh(key);
     } catch (error) {
       if (!current()) return;
@@ -110,9 +115,9 @@ Page({
     }
   },
 
-  applyStats(data, unit) {
+  applyStats(data, unit, target = this.data.target, sex = this.data.sex) {
     this._statsData = data;
-    const view = this.decorate(data, unit);
+    const view = this.decorate(data, unit, target, sex);
     this._detailRows = view.detailRows;
     delete view.detailRows;
     this.setData(Object.assign({}, view, {
@@ -170,7 +175,9 @@ Page({
     });
   },
 
-  decorate(data, unit = this.data.unit) { return buildStatsView(data, { metric: this.data.metric, range: this.data.range, period: this.data.period, lipidKey: this.data.lipidKey, unit }); },
+  decorate(data, unit = this.data.unit, target = this.data.target, sex = this.data.sex) {
+    return buildStatsView(data, { metric: this.data.metric, range: this.data.range, period: this.data.period, lipidKey: this.data.lipidKey, unit, target, sex });
+  },
 
   cacheKey() { return `stats:${this.data.metric}:${this.data.range}:${this.data.metric === 'glucose' ? this.data.period : 'all'}`; },
 
@@ -178,5 +185,12 @@ Page({
 
   markDataFresh(key = this.cacheKey()) { markPageFresh(this, key, STATS_CACHE_DOMAINS, getToken()); },
 
-  openWeeklyReport() { wx.navigateTo({ url: '/pages/weekly-report/index' }); }
+  openWeeklyReport() { wx.navigateTo({ url: '/pages/weekly-report/index' }); },
+
+  onShareAppMessage() {
+    return {
+      title: '糖迹 · 清晰看懂血糖血压变化趋势',
+      path: '/pages/home/index'
+    };
+  }
 });

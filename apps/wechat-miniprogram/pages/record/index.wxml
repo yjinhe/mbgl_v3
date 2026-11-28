@@ -18,10 +18,20 @@
       </view>
 
       <view class="sheet-body">
+        <view wx:if="{{saveBanner}}" class="save-banner">
+          <view class="save-banner-main">
+            <view class="save-banner-title">✓ {{saveBanner.title}}</view>
+            <view class="save-banner-sub">{{saveBanner.summary}} · {{saveBanner.hint}}</view>
+          </view>
+          <button wx:if="{{!saveBanner.edited}}" class="save-banner-stay" bindtap="stayToRecordMore">再记一笔</button>
+        </view>
+
         <view wx:if="{{reminderOffer}}" class="reminder-offer">
+          <view wx:if="{{reminderOffer.savedSummary}}" class="reminder-saved-badge">✓ 记录已保存 · {{reminderOffer.savedSummary}}</view>
           <block wx:if="{{reminderOffer.done}}">
             <view class="reminder-offer-title">已开启</view>
             <view class="reminder-offer-copy">{{reminderOffer.doneText}}</view>
+            <button class="btn primary reminder-offer-enable" bindtap="closeSheet">完成返回</button>
           </block>
           <block wx:else>
             <view class="reminder-offer-title">{{reminderOffer.question}}</view>

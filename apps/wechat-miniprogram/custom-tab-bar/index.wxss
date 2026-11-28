@@ -91,7 +91,6 @@ button::after {
 
 .tabbar button.tab.on .ti {
   opacity: 1;
-  transform: scale(1.06);
 }
 
 .tab-indicator {
@@ -147,5 +146,4 @@ button::after {
 
 .tab-pressed {
   opacity: .75;
-  transform: scale(.96);
 }

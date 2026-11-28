@@ -11,6 +11,7 @@ const { doLogin, loadMe, logoutToLogin } = require('../../utils/page');
 const { hasConsent, openPrivacyContract } = require('../../utils/privacy');
 const { hasTemplates, loadReminders, planSummary } = require('../../utils/reminders');
 const { loadMedications, medicationSummary } = require('../../utils/medications');
+const { displayGlucoseValue, glucoseUnitText } = require('../../utils/metrics');
 const { syncTabBar } = require('../../utils/tabbar');
 
 const MINE_CACHE_DOMAINS = ['records', 'profile'];
@@ -50,6 +51,15 @@ Page({
     remindersAvailable: false,
     reminderSummary: '未开启',
     medicationSummary: '未添加',
+    targetFastText: '4.4–7.0',
+    targetPostText: '10.0',
+    targetUnitText: 'mmol/L',
+    nicknameModalOn: false,
+    nicknameDraft: '',
+    savingNickname: false,
+    targetModalOn: false,
+    targetDraft: { fastingLow: '4.4', fastingHigh: '7.0', postMealHigh: '10.0' },
+    savingTarget: false,
     navStyle: ''
   },
 
@@ -62,6 +72,8 @@ Page({
 
   onShow() {
     syncTabBar(this);
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app && typeof app.syncNavStyle === 'function') app.syncNavStyle(this);
     if (!this.isDataFresh()) {
       this.refresh();
       return;
@@ -144,6 +156,8 @@ Page({
   },
 
   applyMe(me) {
+    const unit = me && me.unit === 'mgdl' ? 'mgdl' : 'mmol';
+    const target = Object.assign({ fastingLow: 4.4, fastingHigh: 7, postMealHigh: 10 }, (me && me.target) || {});
     this.setData({
       authed: true,
       me,
@@ -154,8 +168,145 @@ Page({
       sexMaleClass: me.sex === 'male' ? 'on' : '',
       sexFemaleClass: me.sex === 'female' ? 'on' : '',
       unitMmolClass: me.unit !== 'mgdl' ? 'on' : '',
-      unitMgdlClass: me.unit === 'mgdl' ? 'on' : ''
+      unitMgdlClass: me.unit === 'mgdl' ? 'on' : '',
+      targetFastText: `${displayGlucoseValue(target.fastingLow, unit)}–${displayGlucoseValue(target.fastingHigh, unit)}`,
+      targetPostText: displayGlucoseValue(target.postMealHigh, unit),
+      targetUnitText: glucoseUnitText(unit)
     });
+  },
+
+  openNicknameModal() {
+    if (!this.data.authed || !this.data.me) return;
+    const current = this.data.me.nickname === '微信用户' ? '' : (this.data.me.nickname || '');
+    this.setData({ nicknameModalOn: true, nicknameDraft: current });
+  },
+
+  closeNicknameModal() {
+    if (this.data.savingNickname) return;
+    this.setData({ nicknameModalOn: false });
+  },
+
+  onNicknameInput(event) {
+    this.setData({ nicknameDraft: event.detail.value });
+  },
+
+  async saveNickname(event) {
+    if (this.data.savingNickname) return;
+    const submitted = event && event.detail && event.detail.value && event.detail.value.nickname;
+    const nickname = String(submitted || this.data.nicknameDraft || '').trim();
+    if (!nickname) {
+      wx.showToast({ title: '请输入称呼', icon: 'none' });
+      return;
+    }
+    const lease = captureDataLease(getToken(), []);
+    this.setData({ savingNickname: true });
+    try {
+      const applied = await this.runProfileMutation(async () => {
+        if (!isDataLeaseCurrent(lease, getToken())) return false;
+        const updated = await request('/api/app/me', { method: 'PATCH', data: { nickname } });
+        if (!isDataLeaseCurrent(lease, getToken())) return false;
+        const me = Object.assign({}, this.data.me, updated || {}, {
+          nickname: (updated && updated.nickname) || nickname
+        });
+        markProfileChanged(getToken(), me);
+        this.applyMe(me);
+        this.markDataFresh();
+        return true;
+      });
+      if (!applied) return;
+      this.setData({ nicknameModalOn: false });
+      wx.showToast({ title: '称呼已更新', icon: 'success' });
+    } catch (error) {
+      wx.showToast({ title: error.message || '更新失败', icon: 'none' });
+    } finally {
+      this.setData({ savingNickname: false });
+    }
+  },
+
+  openTargetModal() {
+    if (!this.data.authed || !this.data.me) return;
+    const unit = this.data.me.unit === 'mgdl' ? 'mgdl' : 'mmol';
+    const target = Object.assign({ fastingLow: 4.4, fastingHigh: 7, postMealHigh: 10 }, this.data.me.target || {});
+    this.setData({
+      targetModalOn: true,
+      targetDraft: {
+        fastingLow: displayGlucoseValue(target.fastingLow, unit),
+        fastingHigh: displayGlucoseValue(target.fastingHigh, unit),
+        postMealHigh: displayGlucoseValue(target.postMealHigh, unit)
+      }
+    });
+  },
+
+  closeTargetModal() {
+    if (this.data.savingTarget) return;
+    this.setData({ targetModalOn: false });
+  },
+
+  applyTargetPreset(event) {
+    const preset = event && event.currentTarget && event.currentTarget.dataset.preset;
+    const unit = this.data.me && this.data.me.unit === 'mgdl' ? 'mgdl' : 'mmol';
+    const values = preset === 'relaxed'
+      ? { fastingLow: 5.0, fastingHigh: 7.8, postMealHigh: 11.1 }
+      : { fastingLow: 4.4, fastingHigh: 7.0, postMealHigh: 10.0 };
+    this.setData({
+      targetDraft: {
+        fastingLow: displayGlucoseValue(values.fastingLow, unit),
+        fastingHigh: displayGlucoseValue(values.fastingHigh, unit),
+        postMealHigh: displayGlucoseValue(values.postMealHigh, unit)
+      }
+    });
+  },
+
+  onTargetInput(event) {
+    const field = event && event.currentTarget && event.currentTarget.dataset.field;
+    if (!field) return;
+    this.setData({ [`targetDraft.${field}`]: event.detail.value });
+  },
+
+  async saveTarget() {
+    if (this.data.savingTarget || !this.data.me) return;
+    const unit = this.data.me.unit === 'mgdl' ? 'mgdl' : 'mmol';
+    const parseMmol = (raw) => {
+      const n = Number(String(raw == null ? '' : raw).trim());
+      if (!Number.isFinite(n)) return NaN;
+      return unit === 'mgdl' ? Math.round((n / 18) * 10) / 10 : Math.round(n * 10) / 10;
+    };
+    const fastingLow = parseMmol(this.data.targetDraft.fastingLow);
+    const fastingHigh = parseMmol(this.data.targetDraft.fastingHigh);
+    const postMealHigh = parseMmol(this.data.targetDraft.postMealHigh);
+    const valid = Number.isFinite(fastingLow) && Number.isFinite(fastingHigh) && Number.isFinite(postMealHigh)
+      && fastingLow >= 3.0 && fastingLow <= 6.0
+      && fastingHigh >= 5.0 && fastingHigh <= 10.0
+      && postMealHigh >= 6.0 && postMealHigh <= 15.0
+      && fastingLow < fastingHigh && fastingHigh <= postMealHigh;
+    if (!valid) {
+      wx.showToast({ title: '范围不合理，请确保空腹下限 < 空腹上限 ≤ 餐后上限', icon: 'none' });
+      return;
+    }
+    const target = { fastingLow, fastingHigh, postMealHigh };
+    const lease = captureDataLease(getToken(), []);
+    this.setData({ savingTarget: true });
+    try {
+      const applied = await this.runProfileMutation(async () => {
+        if (!isDataLeaseCurrent(lease, getToken())) return false;
+        const updated = await request('/api/app/me', { method: 'PATCH', data: { target } });
+        if (!isDataLeaseCurrent(lease, getToken())) return false;
+        const me = Object.assign({}, this.data.me, updated || {}, {
+          target: (updated && updated.target) || target
+        });
+        markProfileChanged(getToken(), me);
+        this.applyMe(me);
+        this.markDataFresh();
+        return true;
+      });
+      if (!applied) return;
+      this.setData({ targetModalOn: false });
+      wx.showToast({ title: '参考目标已更新', icon: 'success' });
+    } catch (error) {
+      wx.showToast({ title: error.message || '保存失败', icon: 'none' });
+    } finally {
+      this.setData({ savingTarget: false });
+    }
   },
 
   isDataFresh() {
@@ -320,5 +471,12 @@ Page({
         wx.showToast({ title: '无法打开注销确认，请稍后重试', icon: 'none' });
       }
     });
+  },
+
+  onShareAppMessage() {
+    return {
+      title: '糖迹 · 大字清爽的血糖血压个人记录本',
+      path: '/pages/home/index'
+    };
   }
 });

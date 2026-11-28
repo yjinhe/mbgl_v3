@@ -33,6 +33,8 @@ Page({
 
   onShow() {
     syncTabBar(this);
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app && typeof app.syncNavStyle === 'function') app.syncNavStyle(this);
     if (!this.isDataFresh()) this.load();
   },
 

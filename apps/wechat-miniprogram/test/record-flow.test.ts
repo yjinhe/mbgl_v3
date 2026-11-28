@@ -155,15 +155,15 @@ describe('wechat record flow', () => {
     expect(page.data.period).toBe('fasting');
     expect(page.data.periodHintText).toBe('已按测量时间推荐');
 
-    page.setPeriod({ currentTarget: { dataset: { period: 'post_meal_2h' } } });
+    page.setPeriod({ currentTarget: { dataset: { period: 'post_meal_1h' } } });
     expect(page.data.periodWasManuallySelected).toBe(true);
     expect(page.data.periodHintText).toContain('已手动选择');
 
     page.onInput({ currentTarget: { dataset: { key: 'timeValue' } }, detail: { value: '18:50' } });
-    expect(page.data.period).toBe('post_meal_2h');
-    expect(page.data.recommendedPeriod).toBe('after_dinner');
+    expect(page.data.period).toBe('post_meal_1h');
+    expect(page.data.recommendedPeriod).toBe('post_meal_2h');
     expect(page.data.periodWasManuallySelected).toBe(true);
-    expect(page.data.periodHintText).toContain('推荐晚餐后');
+    expect(page.data.periodHintText).toContain('推荐餐后2小时');
   });
 
   test('offers distinct one-hour and two-hour post-meal choices with clear labels', () => {
@@ -323,5 +323,31 @@ describe('wechat record flow', () => {
     expect(page.data.editingId).toBe('');
     expect(page.data.value).toBe('6.8');
     expect(page.data.note).toBe('未保存的新记录');
+  });
+
+  test('uses light save banner for normal saves and keeps strong modal for safety alerts', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce({ record: { displayValue: '6.2', displayUnit: 'mmol/L' } })
+      .mockResolvedValueOnce({ record: { displayValue: '18.5', displayUnit: 'mmol/L' }, safetyAlert: 'high' });
+    const page = createRecordPage({
+      '../../utils/api': { getToken: () => 'token-a', request },
+      '../../utils/page': { loadMe: async () => ({ id: 'user-a', unit: 'mmol' }), promptLoginForAction: vi.fn(), handleRequestError: () => false, friendlyErrorMessage: (error: any, fallback: string) => error.message || fallback }
+    });
+    await page.onShow();
+    page.setData({ value: '6.2', dateValue: '2026-08-21', timeValue: '07:30' });
+    await page.save();
+    expect((globalThis as any).wx.showModal).not.toHaveBeenCalled();
+    expect(page.data.saveBanner).toMatchObject({ title: '记录已保存', summary: '血糖 6.2 mmol/L' });
+
+    // Tapping stay cancels auto-close.
+    page.stayToRecordMore();
+    expect(page.data.saveBanner).toBeNull();
+    vi.advanceTimersByTime(1200);
+    expect((globalThis as any).wx.switchTab).not.toHaveBeenCalled();
+
+    // Safety alert still opens blocking modal.
+    page.setData({ value: '18.5', dateValue: '2026-08-21', timeValue: '07:35' });
+    await page.save();
+    expect((globalThis as any).wx.showModal).toHaveBeenCalledWith(expect.objectContaining({ title: '记录已保存，请留意' }));
   });
 });

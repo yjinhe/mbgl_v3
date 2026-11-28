@@ -27,6 +27,14 @@ App({
     return next;
   },
 
+  syncNavStyle(page) {
+    const next = this.refreshNavStyle();
+    if (page && typeof page.setData === 'function' && next && (!page.data || page.data.navStyle !== next)) {
+      page.setData({ navStyle: next });
+    }
+    return next;
+  },
+
   computeNavStyle() {
     const windowInfo = safeWxCall(() => wx.getWindowInfo && wx.getWindowInfo(), null) || {};
     const system = safeWxCall(() => wx.getSystemInfoSync(), {}) || {};

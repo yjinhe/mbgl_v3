@@ -490,6 +490,50 @@ button.hero-tab.on .hero-tab-dot.is-empty { background: var(--line); }
   color: #FFFFFF;
 }
 
+.rhythm-row button.rhythm-action-btn.undo-act {
+  background: var(--ok-soft);
+  color: var(--brand-deep);
+  border: 1rpx solid rgba(14, 126, 107, .22);
+}
+
+.rhythm-empty-compact {
+  min-height: 100rpx;
+  padding: 20rpx 0;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.rhythm-empty-label {
+  color: var(--ink-3);
+  font-size: 25rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rhythm-empty-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12rpx;
+}
+
+.rhythm-empty-chips button.rhythm-empty-chip {
+  width: auto;
+  height: 64rpx;
+  min-height: 64rpx;
+  padding: 0 22rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 999rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  color: var(--brand-deep);
+  font-size: 24rpx;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
 .rhythm-row button.rhythm-plus-btn {
   width: 76rpx;
   height: 76rpx;
@@ -541,7 +585,6 @@ button.hero-tab.on .hero-tab-dot.is-empty { background: var(--line); }
 
 .tap-soft {
   opacity: .76;
-  transform: scale(.97);
 }
 
 .home-foot-note {

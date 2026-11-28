@@ -119,3 +119,150 @@
 .guest-login {
   margin-top: 20rpx;
 }
+
+.me-head-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.me-name-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex-wrap: wrap;
+}
+
+.me-name-row button.edit-name-pill {
+  width: auto;
+  height: 52rpx;
+  min-height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-size: 23rpx;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mine-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  padding: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(23, 46, 40, .54);
+}
+
+.mine-modal-dialog {
+  width: 100%;
+  max-width: 650rpx;
+  padding: 36rpx 32rpx 30rpx;
+  border-radius: 36rpx;
+  background: var(--card);
+  box-shadow: 0 24rpx 64rpx rgba(23, 46, 40, .24);
+}
+
+.mine-modal-title {
+  color: var(--ink);
+  font-size: 34rpx;
+  font-weight: 800;
+}
+
+.mine-modal-sub {
+  margin-top: 10rpx;
+  color: var(--ink-2);
+  font-size: 24rpx;
+  line-height: 1.55;
+}
+
+.mine-modal-input {
+  width: 100%;
+  height: 92rpx;
+  margin-top: 24rpx;
+  padding: 0 24rpx;
+  border: 2rpx solid var(--line);
+  border-radius: 20rpx;
+  background: var(--paper);
+  font-size: 30rpx;
+}
+
+.target-presets {
+  margin-top: 20rpx;
+  display: flex;
+  gap: 12rpx;
+}
+
+.target-presets button.target-preset-btn {
+  width: 0;
+  flex: 1 1 0;
+  height: 70rpx;
+  min-height: 70rpx;
+  padding: 0 14rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  color: var(--brand-deep);
+  font-size: 23rpx;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.target-field {
+  margin-top: 16rpx;
+  padding: 14rpx 20rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 20rpx;
+  background: var(--paper);
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.target-label {
+  width: 140rpx;
+  flex: none;
+  color: var(--ink);
+  font-size: 27rpx;
+  font-weight: 650;
+}
+
+.target-input {
+  flex: 1;
+  min-width: 0;
+  height: 60rpx;
+  font-size: 34rpx;
+  font-weight: 750;
+  color: var(--brand-deep);
+  text-align: right;
+}
+
+.target-unit {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 23rpx;
+}
+
+.mine-modal-actions {
+  margin-top: 26rpx;
+  display: flex;
+  gap: 16rpx;
+}
+
+.mine-modal-actions button.mine-modal-btn {
+  width: 0;
+  flex: 1 1 0;
+  min-height: 92rpx;
+}
+
+.tap-soft {
+  opacity: .76;
+}

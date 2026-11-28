@@ -48,13 +48,7 @@ const {
 const HOME_CACHE_DOMAINS = ['records', 'profile'];
 
 function vibrateLight() {
-  try {
-    if (typeof wx !== 'undefined' && typeof wx.vibrateShort === 'function') {
-      wx.vibrateShort({ type: 'light' });
-    }
-  } catch (error) {
-    // Ignore on simulators without haptics.
-  }
+  // Disabled: keep tap feedback visually calm without vibration or wobble.
 }
 
 function firstPendingMedication(today) {
@@ -88,6 +82,8 @@ Page({
     activeHero: null,
     overviewItems: [],
     rhythmCards: [],
+    recordedRhythmCards: [],
+    emptyRhythmCards: [],
     allMetricsEmpty: true,
     streakMessage: '',
     consentChecked: false,
@@ -108,6 +104,7 @@ Page({
     medicationPending: 0,
     hasMedications: false,
     nextMedication: null,
+    recentTakenMed: null,
     takingMedication: false,
     navStyle: ''
   },
@@ -127,10 +124,11 @@ Page({
 
   async onShow() {
     syncTabBar(this);
-    const app = getApp();
-    const freshNavStyle = app && typeof app.refreshNavStyle === 'function' ? app.refreshNavStyle() : (app && app.globalData && app.globalData.navStyle);
-    if (freshNavStyle && freshNavStyle !== this.data.navStyle) {
-      this.setData({ navStyle: freshNavStyle });
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app && typeof app.syncNavStyle === 'function') app.syncNavStyle(this);
+    else if (app && typeof app.refreshNavStyle === 'function') {
+      const freshNavStyle = app.refreshNavStyle();
+      if (freshNavStyle && freshNavStyle !== this.data.navStyle) this.setData({ navStyle: freshNavStyle });
     }
     let data = this.data.authed ? { me: this.data.me, overview: this.data.overview } : null;
     if (!this.isDataFresh()) {
@@ -149,6 +147,15 @@ Page({
       this.setData({ promptNicknameAfterLoad: false });
       this.maybePromptNickname();
     }
+  },
+
+  onHide() {
+    clearTimeout(this._undoMedTimer);
+    if (this.data.recentTakenMed) this.setData({ recentTakenMed: null });
+  },
+
+  onUnload() {
+    clearTimeout(this._undoMedTimer);
   },
 
   async login() {
@@ -517,17 +524,24 @@ Page({
   },
 
   selectHeroMetric(event) {
-    const metric = event.currentTarget.dataset.metric;
+    const dataset = (event && event.currentTarget && event.currentTarget.dataset) || {};
+    const metric = dataset.metric;
     if (!metric || metric === this.data.heroMetric) return;
     const cards = this.data.overviewItems || [];
     const activeHero = cards.find((card) => card.key === metric);
     if (!activeHero) return;
     vibrateLight();
+    const rhythmCards = cards.filter((card) => card.key !== metric);
     this.setData({
       heroMetric: metric,
       activeHero,
-      rhythmCards: cards.filter((card) => card.key !== metric)
+      rhythmCards,
+      recordedRhythmCards: rhythmCards.filter((card) => !card.empty),
+      emptyRhythmCards: rhythmCards.filter((card) => card.empty)
     });
+    if (dataset.scrollTop === '1' && typeof wx !== 'undefined' && typeof wx.pageScrollTo === 'function') {
+      wx.pageScrollTo({ scrollTop: 0, duration: 220 });
+    }
   },
 
   async refresh() {
@@ -565,6 +579,7 @@ Page({
     const streak = overview.streak || 0;
     const heroMetric = cards.some((card) => card.key === this.data.heroMetric) ? this.data.heroMetric : 'glucose';
     const activeHero = cards.find((card) => card.key === heroMetric) || cards[0];
+    const rhythmCards = cards.filter((card) => card.key !== heroMetric);
     this.setData({
       authed: !isDemo,
       loading: false,
@@ -580,7 +595,9 @@ Page({
       heroMetric,
       activeHero,
       overviewItems: cards,
-      rhythmCards: cards.filter((card) => card.key !== heroMetric),
+      rhythmCards,
+      recordedRhythmCards: rhythmCards.filter((card) => !card.empty),
+      emptyRhythmCards: rhythmCards.filter((card) => card.empty),
       allMetricsEmpty: cards.every((card) => card.empty)
     });
     if (isDemo) {
@@ -636,10 +653,20 @@ Page({
       });
       if (getToken() !== token) return;
       const pending = pendingCount(today);
+      clearTimeout(this._undoMedTimer);
       this.setData({
         medicationPending: pending,
-        nextMedication: firstPendingMedication(today)
+        nextMedication: firstPendingMedication(today),
+        recentTakenMed: {
+          day: next.day,
+          slot: next.slot,
+          medicationId: next.medicationId,
+          name: next.name
+        }
       });
+      this._undoMedTimer = setTimeout(() => {
+        if (this.data.recentTakenMed) this.setData({ recentTakenMed: null });
+      }, 3500);
       wx.showToast({ title: `已记：${next.name}`, icon: 'none' });
       subscribing.then((res) => {
         if (res && Array.isArray(res.accepted) && res.accepted.length) {
@@ -649,6 +676,35 @@ Page({
     } catch (error) {
       if (getToken() !== token) return;
       wx.showToast({ title: error.message || '记录失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ takingMedication: false });
+    }
+  },
+
+  async undoQuickMedication() {
+    const recent = this.data.recentTakenMed;
+    if (!this.data.authed || !recent || this.data.takingMedication) return;
+    clearTimeout(this._undoMedTimer);
+    const token = getToken();
+    vibrateLight();
+    this.setData({ takingMedication: true });
+    try {
+      const today = await checkin({
+        day: recent.day,
+        slot: recent.slot,
+        medicationId: recent.medicationId,
+        taken: false
+      });
+      if (getToken() !== token) return;
+      this.setData({
+        medicationPending: pendingCount(today),
+        nextMedication: firstPendingMedication(today),
+        recentTakenMed: null
+      });
+      wx.showToast({ title: `已撤销：${recent.name}`, icon: 'none' });
+    } catch (error) {
+      if (getToken() !== token) return;
+      wx.showToast({ title: error.message || '撤销失败，请重试', icon: 'none' });
     } finally {
       this.setData({ takingMedication: false });
     }
@@ -762,12 +818,14 @@ Page({
       card.extraText = latest.pulse ? `脉搏 ${latest.pulse}` : '';
       card.hasGauge = true;
       card.targetText = '正常参考 <135 / <85 mmHg';
+      const bpMin = 60;
       const bpMax = Math.max(200, Math.ceil(Number(latest.sbp) / 20) * 20);
-      card.bandLeft = `${90 / bpMax * 100}%`;
-      card.bandWidth = `${(135 - 90) / bpMax * 100}%`;
-      card.dotLeft = `${Math.max(0, Math.min(100, Number(latest.sbp) / bpMax * 100))}%`;
-      card.gaugeMinText = '60';
-      card.gaugeMidText = '135';
+      const bpSpan = bpMax - bpMin;
+      card.bandLeft = `${(90 - bpMin) / bpSpan * 100}%`;
+      card.bandWidth = `${(135 - 90) / bpSpan * 100}%`;
+      card.dotLeft = `${Math.max(0, Math.min(100, (Number(latest.sbp) - bpMin) / bpSpan * 100))}%`;
+      card.gaugeMinText = String(bpMin);
+      card.gaugeMidText = String(Math.round((bpMin + bpMax) / 2));
       card.gaugeMaxText = String(bpMax);
     } else if (metric.key === 'lipid') {
       const parts = [
@@ -791,7 +849,7 @@ Page({
       card.bandWidth = `${(upper - 150) / uricMax * 100}%`;
       card.dotLeft = `${Math.max(0, Math.min(100, Number(latest.value) / uricMax * 100))}%`;
       card.gaugeMinText = '0';
-      card.gaugeMidText = String(upper);
+      card.gaugeMidText = String(Math.round(uricMax / 2));
       card.gaugeMaxText = String(uricMax);
     }
     return card;
@@ -818,5 +876,12 @@ Page({
         clearRecordReturnPath();
       }
     });
+  },
+
+  onShareAppMessage() {
+    return {
+      title: '糖迹 · 清爽大字的血糖血压个人记录本',
+      path: '/pages/home/index'
+    };
   }
 });
